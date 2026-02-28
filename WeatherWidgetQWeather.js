@@ -578,6 +578,54 @@ function makeTempNumberImage(text, fontSize, largeMode) {
     return outCtx.getImage();
 }
 
+// 将文本预渲染为图片，避免窄列布局下系统文本出现省略或裁切。
+function makeTextImage(text, font, color, options) {
+    const opts = options || {};
+    const str = String(text || "");
+    const widthFactor = Number.isFinite(opts.widthFactor) ? opts.widthFactor : 0.6;
+    const baseChars = Number.isFinite(opts.baseChars) ? opts.baseChars : 0.35;
+    const padX = Number.isFinite(opts.padX) ? opts.padX : 2;
+    const padTop = Number.isFinite(opts.padTop) ? opts.padTop : 1;
+    const padBottom = Number.isFinite(opts.padBottom) ? opts.padBottom : 2;
+    const fontSize = Number.isFinite(opts.fontSize) ? opts.fontSize : 12;
+    const scaleX = Number.isFinite(opts.scaleX) ? opts.scaleX : 1;
+
+    const baseWidth = Math.max(6, Math.ceil(fontSize * (str.length * widthFactor + baseChars)) + padX * 2);
+    const baseHeight = Math.max(6, Math.ceil(fontSize + padTop + padBottom));
+
+    const baseCtx = new DrawContext();
+    baseCtx.size = new Size(baseWidth, baseHeight);
+    baseCtx.opaque = false;
+    baseCtx.respectScreenScale = true;
+    baseCtx.setFont(font);
+    baseCtx.setTextColor(color);
+    baseCtx.drawText(str, new Point(padX, padTop));
+    const baseImage = baseCtx.getImage();
+
+    if (Math.abs(scaleX - 1) < 0.01) return baseImage;
+
+    const outWidth = Math.max(2, Math.round(baseWidth * scaleX));
+    const outCtx = new DrawContext();
+    outCtx.size = new Size(outWidth, baseHeight);
+    outCtx.opaque = false;
+    outCtx.respectScreenScale = true;
+    outCtx.drawImageInRect(baseImage, new Rect(0, 0, outWidth, baseHeight));
+    return outCtx.getImage();
+}
+
+// 按容器宽高等比压缩图片尺寸，避免图片超出行盒子。
+function fitImageSize(size, maxWidth, maxHeight) {
+    const srcW = Math.max(1, Math.round(size.width));
+    const srcH = Math.max(1, Math.round(size.height));
+    const boundW = Math.max(1, Math.round(maxWidth));
+    const boundH = Math.max(1, Math.round(maxHeight));
+    const scale = Math.min(1, boundW / srcW, boundH / srcH);
+    return new Size(
+        Math.max(1, Math.round(srcW * scale)),
+        Math.max(1, Math.round(srcH * scale))
+    );
+}
+
 // 渲染中部温度条与底部时间标签。
 function buildTimeline(container, weather, largeMode, layout) {
     const renderedBarWidth = layout.renderedBarWidth;
@@ -725,11 +773,14 @@ function buildDaily(container, weather, layout) {
         dayRow.layoutHorizontally();
         dayRow.size = new Size(rowW, dayRowH);
         dayRow.addSpacer();
-        const day = dayRow.addText(item.day);
-        day.font = Font.mediumSystemFont(dayFont);
-        day.textColor = THEME.textPrimary;
-        day.lineLimit = 1;
-        day.minimumScaleFactor = 0.75;
+        const dayImage = makeTextImage(
+            item.day,
+            Font.mediumSystemFont(dayFont),
+            THEME.textPrimary,
+            { fontSize: dayFont, widthFactor: 0.98, baseChars: 0.18, padX: 1, padTop: 0, padBottom: 2 }
+        );
+        const dayView = dayRow.addImage(dayImage);
+        dayView.imageSize = fitImageSize(dayImage.size, rowW, dayRowH);
         dayRow.addSpacer();
 
         inner.addSpacer(topGap);
@@ -746,18 +797,28 @@ function buildDaily(container, weather, layout) {
         hiRow.layoutHorizontally();
         hiRow.size = new Size(rowW, hiRowH);
         hiRow.addSpacer();
-        const hi = hiRow.addText(String(item.high));
-        hi.font = new Font("DINCondensed-Bold", hiFont);
-        hi.textColor = THEME.textPrimary;
+        const hiImage = makeTextImage(
+            String(item.high),
+            new Font("DINCondensed-Bold", hiFont),
+            THEME.textPrimary,
+            { fontSize: hiFont, widthFactor: 0.54, baseChars: 0.22, padX: 2, padTop: 0, padBottom: 4, scaleX: 0.94 }
+        );
+        const hiView = hiRow.addImage(hiImage);
+        hiView.imageSize = fitImageSize(hiImage.size, rowW, hiRowH);
         hiRow.addSpacer();
 
         const lowRow = inner.addStack();
         lowRow.layoutHorizontally();
         lowRow.size = new Size(rowW, lowRowH);
         lowRow.addSpacer();
-        const low = lowRow.addText(String(item.low));
-        low.font = new Font("DINCondensed-Bold", lowFont);
-        low.textColor = THEME.textSecondary;
+        const lowImage = makeTextImage(
+            String(item.low),
+            new Font("DINCondensed-Bold", lowFont),
+            THEME.textSecondary,
+            { fontSize: lowFont, widthFactor: 0.54, baseChars: 0.22, padX: 2, padTop: 0, padBottom: 4, scaleX: 0.94 }
+        );
+        const lowView = lowRow.addImage(lowImage);
+        lowView.imageSize = fitImageSize(lowImage.size, rowW, lowRowH);
         lowRow.addSpacer();
 
         if (i < count - 1 && gapWidths[i] > 0) {
