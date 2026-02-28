@@ -582,6 +582,8 @@ function makeTempNumberImage(text, fontSize, largeMode) {
 function makeTextImage(text, font, color, options) {
     const opts = options || {};
     const str = String(text || "");
+    const minChars = Number.isFinite(opts.minChars) ? opts.minChars : 0;
+    const alignCenter = !!opts.alignCenter;
     const widthFactor = Number.isFinite(opts.widthFactor) ? opts.widthFactor : 0.6;
     const baseChars = Number.isFinite(opts.baseChars) ? opts.baseChars : 0.35;
     const padX = Number.isFinite(opts.padX) ? opts.padX : 2;
@@ -589,8 +591,9 @@ function makeTextImage(text, font, color, options) {
     const padBottom = Number.isFinite(opts.padBottom) ? opts.padBottom : 2;
     const fontSize = Number.isFinite(opts.fontSize) ? opts.fontSize : 12;
     const scaleX = Number.isFinite(opts.scaleX) ? opts.scaleX : 1;
+    const charCount = Math.max(str.length, Math.max(0, Math.round(minChars)));
 
-    const baseWidth = Math.max(6, Math.ceil(fontSize * (str.length * widthFactor + baseChars)) + padX * 2);
+    const baseWidth = Math.max(6, Math.ceil(fontSize * (charCount * widthFactor + baseChars)) + padX * 2);
     const baseHeight = Math.max(6, Math.ceil(fontSize + padTop + padBottom));
 
     const baseCtx = new DrawContext();
@@ -599,7 +602,15 @@ function makeTextImage(text, font, color, options) {
     baseCtx.respectScreenScale = true;
     baseCtx.setFont(font);
     baseCtx.setTextColor(color);
-    baseCtx.drawText(str, new Point(padX, padTop));
+    if (alignCenter) {
+        baseCtx.setTextAlignedCenter();
+        baseCtx.drawTextInRect(
+            str,
+            new Rect(padX, padTop, Math.max(1, baseWidth - padX * 2), Math.max(1, baseHeight - padTop - padBottom))
+        );
+    } else {
+        baseCtx.drawText(str, new Point(padX, padTop));
+    }
     const baseImage = baseCtx.getImage();
 
     if (Math.abs(scaleX - 1) < 0.01) return baseImage;
@@ -801,7 +812,17 @@ function buildDaily(container, weather, layout) {
             String(item.high),
             new Font("DINCondensed-Bold", hiFont),
             THEME.textPrimary,
-            { fontSize: hiFont, widthFactor: 0.54, baseChars: 0.22, padX: 2, padTop: 0, padBottom: 4, scaleX: 0.94 }
+            {
+                fontSize: hiFont,
+                widthFactor: 0.54,
+                baseChars: 0.22,
+                minChars: 3,
+                alignCenter: true,
+                padX: 2,
+                padTop: 0,
+                padBottom: 4,
+                scaleX: 0.94,
+            }
         );
         const hiView = hiRow.addImage(hiImage);
         hiView.imageSize = fitImageSize(hiImage.size, rowW, hiRowH);
@@ -815,7 +836,17 @@ function buildDaily(container, weather, layout) {
             String(item.low),
             new Font("DINCondensed-Bold", lowFont),
             THEME.textSecondary,
-            { fontSize: lowFont, widthFactor: 0.54, baseChars: 0.22, padX: 2, padTop: 0, padBottom: 4, scaleX: 0.94 }
+            {
+                fontSize: lowFont,
+                widthFactor: 0.54,
+                baseChars: 0.22,
+                minChars: 3,
+                alignCenter: true,
+                padX: 2,
+                padTop: 0,
+                padBottom: 4,
+                scaleX: 0.94,
+            }
         );
         const lowView = lowRow.addImage(lowImage);
         lowView.imageSize = fitImageSize(lowImage.size, rowW, lowRowH);
