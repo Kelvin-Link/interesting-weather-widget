@@ -756,7 +756,7 @@ function buildDaily(container, weather, layout) {
 
     const scale = clamp(Math.min(...colWidths) / designColWidth, 0.72, 1.18);
     const dayFont = Math.round(TUNE.daily.dayFontBase * scale);
-    const hiFont = Math.round(TUNE.daily.hiFontBase * scale);
+    const hiFont = Math.round(TUNE.daily.hiFontBase * scale * 1.12);
     const lowFont = Math.round(TUNE.daily.lowFontBase * scale);
     const iconW = Math.round(TUNE.daily.iconWBase * scale);
     const iconH = Math.round(TUNE.daily.iconHBase * scale);
@@ -765,7 +765,7 @@ function buildDaily(container, weather, layout) {
     const rowW = Math.max(1, colWidth);
     const dayRowH = Math.max(16, Math.round(22 * scale));
     const iconRowH = Math.max(iconH, Math.round(26 * scale));
-    const hiRowH = Math.max(20, Math.round(38 * scale));
+    const hiRowH = Math.max(22, Math.round(42 * scale));
     const lowRowH = Math.max(18, Math.round(34 * scale));
 
     for (let i = 0; i < count; i++) {
