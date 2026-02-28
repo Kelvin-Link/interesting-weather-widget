@@ -102,6 +102,7 @@ const TUNE = {
         labelsMarks: [3, 6, 9, 12, 15, 18, 21],
         numberFont: 48,
         numberYFactor: 0.8,
+        numberYOffset: 1.5,
         numberXOffsetFactor: 0.35,
     },
     daily: {
@@ -640,8 +641,8 @@ function fitImageSize(size, maxWidth, maxHeight) {
 // 渲染中部温度条与底部时间标签。
 function buildTimeline(container, weather, largeMode, layout) {
     const renderedBarWidth = layout.renderedBarWidth;
-    const barWidth = layout.barWidth;
     const barHeight = layout.barHeight;
+    const barRenderHeight = barHeight / 2;
 
     const barAlign = container.addStack();
     barAlign.layoutHorizontally();
@@ -650,8 +651,10 @@ function buildTimeline(container, weather, largeMode, layout) {
     const barRow = barAlign.addStack();
     barRow.size = new Size(renderedBarWidth, 0);
     barRow.layoutHorizontally();
-    const bar = barRow.addImage(makeTimelineBar(barWidth, barHeight, weather.hourly, weather.hourlyTemps));
-    bar.imageSize = new Size(renderedBarWidth, barHeight / 2);
+    const bar = barRow.addImage(
+        makeTimelineBar(renderedBarWidth, barRenderHeight, weather.hourly, weather.hourlyTemps)
+    );
+    bar.imageSize = new Size(renderedBarWidth, barRenderHeight);
     barAlign.addSpacer();
 
     container.addSpacer(TUNE.timeline.labelsTopSpacer);
@@ -664,7 +667,7 @@ function buildTimeline(container, weather, largeMode, layout) {
     labelsRow.size = new Size(renderedBarWidth, 0);
     labelsRow.layoutHorizontally();
     const labelsImg = labelsRow.addImage(
-        makeTimelineLabels(barWidth, weather.hourly.length, barHeight, largeMode)
+        makeTimelineLabels(renderedBarWidth, weather.hourly.length, barRenderHeight, largeMode)
     );
     labelsImg.imageSize = new Size(renderedBarWidth, TUNE.timeline.labelsImageHeight);
     labelsAlign.addSpacer();
@@ -911,8 +914,11 @@ function makeTimelineBar(width, height, hourly, hourlyTemps) {
 
     const hi = String(temps[hiIndex]);
     const lo = String(temps[loIndex]);
-    const numberFontSize = TUNE.timeline.numberFont;
-    const numberY = (height - numberFontSize * TUNE.timeline.numberYFactor) / 2;
+    // 条形图改为按最终尺寸绘制后，字号也按同倍率缩放，保持与旧版接近的视觉大小。
+    const numberFontSize = Math.max(12, Math.round(TUNE.timeline.numberFont * 0.5));
+    const numberY =
+        (height - numberFontSize * TUNE.timeline.numberYFactor) / 2 +
+        TUNE.timeline.numberYOffset;
     const hiX = capInset + (hiIndex + 0.5) * sectionWidth - sectionWidth * TUNE.timeline.numberXOffsetFactor;
     const loX = capInset + (loIndex + 0.5) * sectionWidth - sectionWidth * TUNE.timeline.numberXOffsetFactor;
     const hiHour = (nowHour + hiIndex) % 24;
@@ -931,15 +937,16 @@ function makeTimelineBar(width, height, hourly, hourlyTemps) {
 // 绘制温度条下方时间标签（动态小时）。
 function makeTimelineLabels(width, totalSections, barHeight, largeMode) {
     const ctx = new DrawContext();
-    const height = TUNE.timeline.labelsCanvasHeight;
+    const height = TUNE.timeline.labelsImageHeight;
     ctx.size = new Size(width, height);
     ctx.opaque = false;
     ctx.respectScreenScale = true;
     ctx.setTextColor(THEME.textSecondary);
     ctx.setTextAlignedCenter();
-    ctx.setFont(
-        Font.mediumSystemFont(largeMode ? TUNE.timeline.labelsFontLarge : TUNE.timeline.labelsFontMedium)
-    );
+    const labelFontBase = largeMode ? TUNE.timeline.labelsFontLarge : TUNE.timeline.labelsFontMedium;
+    // 历史版本曾以 2x 画布后缩小显示，当前改为 1:1 绘制后需要把字号按视觉比例缩回。
+    const labelFontSize = Math.max(8, Math.round(labelFontBase * 0.47));
+    ctx.setFont(Font.mediumSystemFont(labelFontSize));
 
     const nowHour = new Date().getHours();
     const capInset = barHeight / 2;
