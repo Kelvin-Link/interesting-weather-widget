@@ -765,7 +765,7 @@ function buildDaily(container, weather, layout) {
     const rowW = Math.max(1, colWidth);
     const dayRowH = Math.max(16, Math.round(22 * scale));
     const iconRowH = Math.max(iconH, Math.round(26 * scale));
-    const hiRowH = Math.max(22, Math.round(42 * scale));
+    const hiRowH = Math.max(20, Math.round(38 * scale));
     const lowRowH = Math.max(18, Math.round(34 * scale));
 
     for (let i = 0; i < count; i++) {
@@ -814,14 +814,14 @@ function buildDaily(container, weather, layout) {
             THEME.textPrimary,
             {
                 fontSize: hiFont,
-                widthFactor: 0.54,
+                widthFactor: 0.44,
                 baseChars: 0.22,
                 minChars: 0,
                 alignCenter: true,
                 padX: 2,
                 padTop: 0,
                 padBottom: 4,
-                scaleX: 0.94,
+                scaleX: 0.92,
             }
         );
         const hiView = hiRow.addImage(hiImage);
