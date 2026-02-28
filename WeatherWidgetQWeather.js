@@ -816,12 +816,12 @@ function buildDaily(container, weather, layout) {
                 fontSize: hiFont,
                 widthFactor: 0.54,
                 baseChars: 0.22,
-                minChars: 2,
+                minChars: 0,
                 alignCenter: true,
-                padX: 1,
+                padX: 2,
                 padTop: 0,
                 padBottom: 4,
-                scaleX: 1,
+                scaleX: 0.94,
             }
         );
         const hiView = hiRow.addImage(hiImage);
@@ -840,12 +840,12 @@ function buildDaily(container, weather, layout) {
                 fontSize: lowFont,
                 widthFactor: 0.54,
                 baseChars: 0.22,
-                minChars: 2,
+                minChars: 0,
                 alignCenter: true,
-                padX: 1,
+                padX: 2,
                 padTop: 0,
                 padBottom: 4,
-                scaleX: 1,
+                scaleX: 0.94,
             }
         );
         const lowView = lowRow.addImage(lowImage);
