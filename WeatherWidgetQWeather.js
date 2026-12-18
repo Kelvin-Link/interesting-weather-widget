@@ -380,11 +380,14 @@ const TUNE = {
         condFontLarge: 28,
         condFontMedium: 24,
         condScale: 0.8,
-        iconTopSpacer: 6,
+        iconTopSpacer: 0,
         iconWLarge: 118,
         iconWMedium: 92,
         iconHLarge: 72,
         iconHMedium: 56,
+        iconSideLarge: 104,
+        iconSideMedium: 84,
+        iconZoom: 1.12,
     },
     timeline: {
         baseHeightLarge: 64,
@@ -1240,10 +1243,9 @@ function buildHeader(container, weather, largeMode, layout, theme = THEME) {
 
     const iconWrap = row.addStack();
     iconWrap.layoutVertically();
-    iconWrap.addSpacer(headerScale < 1 ? Math.max(2, Math.round(TUNE.header.iconTopSpacer * headerScale)) : TUNE.header.iconTopSpacer);
-    const iconW = largeMode ? TUNE.header.iconWLarge : TUNE.header.iconWMedium;
-    const iconH = largeMode ? TUNE.header.iconHLarge : TUNE.header.iconHMedium;
-    const baseIconSide = Math.min(iconW, iconH);
+    const topSpacer = headerScale < 1 ? Math.max(0, Math.round(TUNE.header.iconTopSpacer * headerScale)) : TUNE.header.iconTopSpacer;
+    if (topSpacer > 0) iconWrap.addSpacer(topSpacer);
+    const baseIconSide = getMainHeaderIconSize(largeMode);
     const iconSide = headerScale < 1 ? Math.round(baseIconSide * headerScale) : baseIconSide;
     const icon = iconWrap.addImage(makeMainConditionIcon(weather.currentCondition, largeMode, activeTheme));
     icon.imageSize = new Size(iconSide, iconSide);
@@ -2186,12 +2188,30 @@ function makeWeatherIcon(condition, size, theme = THEME) {
     return ctx.getImage();
 }
 
-// 生成右上主天气图标（保持 1:1 不变形）。
+// 获取右上主天气图标的逻辑边长（pt）。
+function getMainHeaderIconSize(largeMode) {
+    return largeMode
+        ? (TUNE.header.iconSideLarge || Math.min(TUNE.header.iconWLarge, TUNE.header.iconHLarge))
+        : (TUNE.header.iconSideMedium || Math.min(TUNE.header.iconWMedium, TUNE.header.iconHMedium));
+}
+
+// 生成右上主天气图标（保持 1:1 不变形，并按全局包围盒光学居中放大）。
 function makeMainConditionIcon(condition, largeMode, theme = THEME) {
-    const iconW = largeMode ? TUNE.header.iconWLarge : TUNE.header.iconWMedium;
-    const iconH = largeMode ? TUNE.header.iconHLarge : TUNE.header.iconHMedium;
-    const side = Math.min(iconW, iconH);
-    return makeWeatherIcon(condition, side * 2, theme || THEME);
+    const side = getMainHeaderIconSize(largeMode);
+    const outDim = Math.max(8, Math.round(side * 2));
+    const zoom = Number.isFinite(TUNE.header.iconZoom) && TUNE.header.iconZoom > 0 ? TUNE.header.iconZoom : 1;
+    const base = makeWeatherIcon(condition, outDim, theme || THEME);
+    if (zoom === 1) return base;
+
+    const ctx = new DrawContext();
+    ctx.size = new Size(outDim, outDim);
+    ctx.opaque = false;
+    ctx.respectScreenScale = true;
+    const drawSize = outDim * zoom;
+    const drawX = outDim * 0.5 - drawSize * 0.481;
+    const drawY = outDim * 0.5 - drawSize * 0.5125;
+    ctx.drawImageInRect(base, new Rect(drawX, drawY, drawSize, drawSize));
+    return ctx.getImage();
 }
 
 // 生成 daily 区域小天气图标（在安全画布内居中保持 1:1 不变形）。
@@ -3741,6 +3761,7 @@ const EXPORTED_API = {
     drawWindStream,
     drawWeatherIcon,
     makeWeatherIcon,
+    getMainHeaderIconSize,
     makeMainConditionIcon,
     makeDailyConditionIcon,
     isLegacyPublicHost,
