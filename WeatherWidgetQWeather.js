@@ -1,1670 +1,576 @@
-// WeatherWidget.js - Scriptable iOS 天气小组件（和风天气 v7 + 11 种矢量图标 + 哑光纸纹背景）
-// 单文件自包含，无外部依赖。支持 Small / Medium / Large 三种尺寸，无需修改代码即可分享与配置。
-//
-// ================================ 使用与配置说明 ================================
-// 1. 获取和风天气 Key 与 API Host：
-//    前往和风天气控制台 -> 项目管理 / 应用管理，创建凭据获取 API Key；
-//    API Host 可填公共免费域名 devapi.qweather.com，或个人专属域名（*.qweatherapi.com）。
-// 2. 方式一（推荐，零改代码）：
-//    导入 Scriptable 后直接在 App 内点击运行，按弹窗填入 API Key 与 API Host，
-//    配置将自动保存到系统 Keychain；若填写错误，再次在 App 内运行即可重新配置或清空。
-// 3. 方式二（桌面小组件 Parameter 传参，支持 3 种格式，优先级高于 Keychain）：
-//    - 纯 Key：YOUR_KEY
-//    - 指定 Host：YOUR_KEY|your-host.qweatherapi.com
-//    - JSON（支持固定城市坐标）：
-//      {"key":"YOUR_KEY","host":"your-host.qweatherapi.com","lat":31.23,"lon":121.47,"name":"上海"}
-// ================================================================================
-
-// ============================================================================
-// Section 1: 常量、配色 PALETTE、设备尺寸表、默认配置、调试开关
-// ============================================================================
-
-const DEFAULT_API_HOST = "devapi.qweather.com";
-const KEYCHAIN_CONFIG_KEY = "weather_widget_qweather_config_v1";
-const CACHE_FILENAME = "weather-widget-cache.json";
-const LAST_LOCATION_FILENAME = "weather-widget-last-location.json";
-const LOCATION_TIMEOUT_SECONDS = 5.5;
-const BG_SPECKLE_VERSION = "v5";
-
-const PALETTE = {
-    bg: "#FCB200",
-    cloud: "#1D0B00",
-    cloudSecondary: "#5A3306",
-    sunBoltSnow: "#FEFFF8",
-    rain: "#3FC4FF",
-    textPrimary: "#1C130C",
-    textSecondary: "#AF7A10",
-    timelineRain: "#39AEE8",
-    timelineNightText: "#FEFFF8",
-    timelineNightDark: "#1E160E",
-    timelineNightLight: "#4A423B",
-    timelineDayDark: "#8E4E00",
-    timelineDayLight: "#B77712",
-};
-
-const BG_PAPER_GRAIN = {
-    tilePx: 128,
-    tilePt: 64,
-    sigmaFinePx: 0.8,
-    sigmaCoarsePx: 2.0,
-    seed: 20261219,
-    baseRgb: [252, 178, 0],
-    highlightDelta: [2.1, 3.2, 2.3],
-    shadowDelta: [-2.7, -3.4, 0.0],
-};
-
-// iPhone 小组件逻辑尺寸映射（pt）。key 为 "短边x长边"，涵盖 Small / Medium / Large。
+const QWEATHER_TOKEN = "";
+const QWEATHER_KEY = "";
+const QWEATHER_API_HOST = "";
+const QWEATHER_SIGNUP_URL = "https://dev.qweather.com/docs/start/";
+const WIDGET_PADDING = { top: 30, left: 0, bottom: 16, right: 0 };
+const EXTRA_WIDGET_PADDING = { top: 0, left: 16, bottom: 0, right: 16 }; // 参数最后一位为 true 时追加
+const TARGET_OUTER_SIDE_MARGIN = 18; // 从 widget 外边缘到长条的总边距（pt）
+// iOS（iPhone + iPad）小组件宽度映射（pt）。key 为 "短边x长边"。
+// 来源：机型尺寸对照表，包含 Medium/Large 两档；iPad 使用“设备”列尺寸。
 const IOS_WIDGET_SIZE_MAP = {
-    "320x568": {
-        small: { w: 141, h: 141 },
-        medium: { w: 292, h: 141 },
-        large: { w: 292, h: 311 },
+    // iPhone
+    "320x568": { medium: 292, large: 311 },
+    "375x667": { medium: 321, large: 337 },
+    "375x812": { medium: 329, large: 345 },
+    "390x844": { medium: 338, large: 354 },
+    "393x852": { medium: 338, large: 354 },
+    "402x874": { medium: 352, large: 370 },
+    "414x736": { medium: 321, large: 337 },
+    "414x896": { medium: 360, large: 379 },
+    "428x926": { medium: 364, large: 382 },
+    "430x932": { medium: 364, large: 382 },
+    "440x956": { medium: 376, large: 394 },
+    // iPad
+    "744x1133": { medium: 260, large: 260 },
+    "768x1024": { medium: 260, large: 260 },
+    "810x1080": { medium: 272, large: 272 },
+    "820x1180": { medium: 300, large: 300 },
+    "834x1112": { medium: 288, large: 288 },
+    "834x1194": { medium: 300, large: 300 },
+    "954x1373": { medium: 350, large: 350 },
+    "970x1389": { medium: 350, large: 350 },
+    "1024x1366": { medium: 356, large: 356 },
+    "1192x1590": { medium: 412, large: 412 },
+};
+
+const IS_DARK_MODE = Device.isUsingDarkAppearance();
+const THEME = buildTheme(IS_DARK_MODE);
+
+function buildTheme(isDark) {
+    if (!isDark) {
+        return {
+            bg: new Color("#FCB200"),
+            tempAccent: new Color("#1C130C"),
+            textPrimary: new Color("#1C130C"),
+            textSecondary: new Color("#AF7A10"),
+            timelineBase: new Color("#AB6201"),
+            timelineRain: new Color("#39AEE8"),
+            timelineNight: new Color("#393939"),
+            timelineNightText: new Color("#FEFFF8"),
+            iconCloud: new Color("#1D0B00"),
+            iconSun: new Color("#FEFFF8"),
+        };
+    }
+
+    // 夜间仅换配色，不改字体与图标结构。
+    return {
+        bg: new Color("#2E3238"),
+        tempAccent: new Color("#FFC21A"),
+        textPrimary: new Color("#F4F6F8"),
+        textSecondary: new Color("#8B9098"),
+        timelineBase: new Color("#945400"),
+        timelineRain: new Color("#39AEE8"),
+        timelineNight: new Color("#3A3F47"),
+        timelineNightText: new Color("#FEFFF8"),
+        iconCloud: new Color("#FCB200"),
+        iconSun: new Color("#FEFFF8"),
+    };
+}
+
+// 可调参数统一放在顶部，便于手动微调。
+const TUNE = {
+    header: {
+        tempFontLarge: 117,
+        tempFontMedium: 97,
+        tempImageWidthFactor: 0.36,
+        tempImageWidthBaseChars: 0.02,
+        tempImageTopInset: 2,
+        tempGlyphScaleXLarge: 0.78,
+        tempGlyphScaleXMedium: 0.78,
+        tempMetaSpacer: 7,
+        metaTopSpacer: 1,
+        cityFontLarge: 12,
+        cityFontMedium: 10,
+        condFontLarge: 28,
+        condFontMedium: 24,
+        condScale: 0.8,
+        iconTopSpacer: 6,
+        iconWLarge: 118,
+        iconWMedium: 92,
+        iconHLarge: 72,
+        iconHMedium: 56,
     },
-    "375x667": {
-        small: { w: 148, h: 148 },
-        medium: { w: 321, h: 148 },
-        large: { w: 321, h: 324 },
+    timeline: {
+        baseHeightLarge: 64,
+        baseHeightMedium: 60,
+        labelsTopSpacer: 4,
+        labelsImageHeight: 20,
+        labelsCanvasHeight: 40,
+        labelsFontLarge: 19,
+        labelsFontMedium: 17,
+        labelsRectWidth: 52,
+        labelsMarks: [3, 6, 9, 12, 15, 18, 21],
+        numberFont: 48,
+        numberYFactor: 0.8,
+        numberYOffset: 1.5,
+        numberXOffsetFactor: 0.35,
     },
-    "375x812": {
-        small: { w: 155, h: 155 },
-        medium: { w: 329, h: 155 },
-        large: { w: 329, h: 345 },
+    daily: {
+        dayFontBase: 13,
+        hiFontBase: 36,
+        lowFontBase: 30,
+        iconWBase: 36,
+        iconHBase: 30,
+        iconPadTop: 0,
+        iconPadBottom: 8,
     },
-    "390x844": {
-        small: { w: 158, h: 158 },
-        medium: { w: 338, h: 158 },
-        large: { w: 338, h: 354 },
-    },
-    "393x852": {
-        small: { w: 158, h: 158 },
-        medium: { w: 338, h: 158 },
-        large: { w: 354, h: 368 },
-    },
-    "402x874": {
-        small: { w: 162, h: 162 },
-        medium: { w: 352, h: 162 },
-        large: { w: 370, h: 376 },
-    },
-    "414x736": {
-        small: { w: 159, h: 159 },
-        medium: { w: 348, h: 159 },
-        large: { w: 348, h: 357 },
-    },
-    "414x896": {
-        small: { w: 169, h: 169 },
-        medium: { w: 360, h: 169 },
-        large: { w: 360, h: 379 },
-    },
-    "428x926": {
-        small: { w: 170, h: 170 },
-        medium: { w: 364, h: 170 },
-        large: { w: 364, h: 382 },
-    },
-    "430x932": {
-        small: { w: 170, h: 170 },
-        medium: { w: 364, h: 170 },
-        large: { w: 364, h: 382 },
-    },
-    "440x956": {
-        small: { w: 176, h: 176 },
-        medium: { w: 376, h: 176 },
-        large: { w: 376, h: 394 },
+    icons: {
+        cloud: {
+            bodyColor: "#1D0B00",
+            widthRatio: 0.90,
+            heightRatio: 0.88,
+            topOffsetRatio: 0.08,
+            dailyScale: 0.94,
+            dailyRatio: 0.714,
+            mainRatio: 0.62,
+            rectXRatio: 0.18,
+            rectYRatio: 0.54,
+            rectWRatio: 0.64,
+            rectHRatio: 0.30,
+            leftBottomFactor: 1.00,
+            leftBottomAdd: 4,
+            rightBottomFactor: 1.84,
+            upperLeftFactor: 1.52,
+            upperLeftAdd: 2,
+            upperMidFactor: 2.28,
+            upperMidAdd: 6,
+            upperLeftCXRatio: 0.23,
+            upperLeftCYFactor: 0.10,
+            upperLeftCYAdd: 5,
+            upperMidCXRatio: 0.62,
+            upperMidCYFactor: 0.60,
+            upperMidCYAdd: 3,
+        },
+        rain: {
+            ratio: 0.78,
+            color: "#3FC4FF",
+            baseGapDaily: 2,
+            baseGapMain: 4,
+            middleGapTimes: 2,
+            lenDailyRatio: 0.13,
+            lenMainRatio: 0.16,
+            thickDailyRatio: 0.032,
+            thickMainRatio: 0.036,
+            thickMin: 3,
+            angleDeg: -18,
+            centerXRatio: 0.53,
+            sideOffsetRatio: 0.10,
+            sideOffsetAdd: 3,
+            capsulePlusPx: 1,
+        },
+        sun: {
+            dailyRatio: 0.72,
+            mainRatio: 0.76,
+            diskRatio: 0.86,
+            color: "#FEFFF8",
+        },
+        partly: {
+            ratio: 0.68,
+            sunDailyRatio: 0.34,
+            sunMainRatio: 0.30,
+            sunXRatio: 0.58,
+            sunYRatio: 0.04,
+            cloudYOffsetRatio: 0.10,
+        },
     },
 };
 
-const DEFAULT_CONFIG = {
-    apiKey: "",
-    apiHost: DEFAULT_API_HOST,
+const CONFIG = {
+    useLiveData: true,
     cacheMinutes: 20,
+    qweatherToken: QWEATHER_TOKEN,
+    qweatherKey: QWEATHER_KEY,
+    qweatherApiHost: QWEATHER_API_HOST,
     useCurrentLocation: true,
-    enableSpeckleTexture: true,
-    bgSpeckleVersion: BG_SPECKLE_VERSION,
-    fallbackLocation: { name: "SHANGHAI", latitude: 31.23, longitude: 121.47 },
+    location: {
+        name: "SEATTLE",
+        latitude: 47.6062,
+        longitude: -122.3321,
+    },
 };
 
-// 生产默认全部关闭；需要本地调试单个天气图标时可临时修改。
-const DEBUG_CONFIG = {
-    forceCondition: null,
-    applyToTimeline: false,
-    applyToDaily: false,
-};
+let shouldStopRender = false;
+let RUNTIME_ENABLE_EXTRA_PADDING = false;
+let RUNTIME_MAC_MODE_HINT = false;
+let RUNTIME_KV_PARAMS = {};
+try {
+    applyRuntimeSecrets(CONFIG, args.widgetParameter);
+} catch (error) {
+    await presentCredentialSetup(error);
+    shouldStopRender = true;
+}
 
-const VALID_CONDITIONS = [
-    "clear",
-    "partly_cloudy",
-    "cloudy",
-    "overcast",
-    "rain",
-    "thunder",
-    "sleet",
-    "snow",
-    "fog",
-    "haze",
-    "wind",
-];
+function getRuntimeBranchName() {
+    return String(globalThis.__WEATHER_LAUNCH_BRANCH__ || "").trim().toLowerCase();
+}
+
+function getRuntimeDeviceLine() {
+    const system = String(Device.systemName ? Device.systemName() : "UnknownOS");
+    const model = String(Device.model ? Device.model() : "UnknownModel");
+    return `${system}/${model}`;
+}
+
+function getRuntimeSizeLine() {
+    const screen = Device.screenSize();
+    const w = Math.min(screen.width, screen.height);
+    const h = Math.max(screen.width, screen.height);
+    return `${w}x${h}`;
+}
+
+function getRuntimeMacModeLine() {
+    return `mac mode: ${RUNTIME_MAC_MODE_HINT ? "true" : "false"}`;
+}
+
+// 分支级调试开关：仅当启动器分支为 dev 时生效。
+const IS_DEV_BRANCH = getRuntimeBranchName() === "dev";
+const DEV_FORCE_CONDITION = null; // 可填 clear/partly_cloudy/cloudy/rain/thunder/snow/fog
+const DEV_APPLY_TO_TIMELINE = false;
+const DEV_APPLY_TO_DAILY = false;
+const DEV_LOG_DAILY_COUNT = true;
+const DEBUG_FORCE_CONDITION = IS_DEV_BRANCH ? DEV_FORCE_CONDITION : null;
+const DEBUG_APPLY_TO_TIMELINE = IS_DEV_BRANCH && DEV_APPLY_TO_TIMELINE;
+const DEBUG_APPLY_TO_DAILY = IS_DEV_BRANCH && DEV_APPLY_TO_DAILY;
+const DEBUG_LOG_DAILY_COUNT = IS_DEV_BRANCH && DEV_LOG_DAILY_COUNT;
 
 const SAMPLE_DATA = {
-    location: "SHANGHAI",
-    conditionText: "中雨",
-    currentTemp: 17,
-    high: 23,
+    location: "SEATTLE",
+    conditionText: "多云",
+    currentTemp: 21,
+    high: 21,
     low: 13,
-    currentCondition: "rain",
+    currentCondition: "cloudy",
     hourly: [
-        "rain", "rain", "rain", "rain", "cloudy", "cloudy",
+        "cloudy", "cloudy", "cloudy", "cloudy", "cloudy", "clear",
+        "clear", "clear", "clear", "clear", "clear", "clear",
         "cloudy", "cloudy", "cloudy", "cloudy", "cloudy", "cloudy",
-        "cloudy", "cloudy", "cloudy", "cloudy", "cloudy", "cloudy",
-        "rain", "rain", "rain", "rain", "cloudy", "cloudy",
+        "cloudy", "cloudy", "cloudy", "cloudy", "cloudy", "cloudy"
     ],
     hourlyTemps: [
-        21, 22, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13,
-        13, 14, 15, 16, 18, 20, 21, 22, 23, 22, 21, 20,
+        24, 23, 23, 22, 22, 21, 21, 20, 19, 18, 17, 16,
+        15, 14, 13, 12, 11, 12, 13, 14, 16, 18, 20, 22
     ],
-    hourlyTimes: Array.from({ length: 24 }, (_, i) => {
-        const hour = (14 + i) % 24;
-        const day = 14 + i >= 24 ? "2026-12-19" : "2026-12-18";
-        return `${day}T${String(hour).padStart(2, "0")}:00+08:00`;
-    }),
-    startHour: 14,
     daily: [
-        { day: "今天", fxDate: "2026-12-18", sunrise: "06:48", sunset: "16:55", cond: "rain", high: 25, low: 14 },
-        { day: "周六", fxDate: "2026-12-19", sunrise: "06:49", sunset: "16:55", cond: "thunder", high: 22, low: 13 },
-        { day: "周日", fxDate: "2026-12-20", sunrise: "06:49", sunset: "16:56", cond: "partly_cloudy", high: 24, low: 12 },
-        { day: "周一", fxDate: "2026-12-21", sunrise: "06:50", sunset: "16:56", cond: "cloudy", high: 26, low: 15 },
-        { day: "周二", fxDate: "2026-12-22", sunrise: "06:50", sunset: "16:57", cond: "clear", high: 27, low: 16 },
-        { day: "周三", fxDate: "2026-12-23", sunrise: "06:51", sunset: "16:57", cond: "overcast", high: 21, low: 11 },
-        { day: "周四", fxDate: "2026-12-24", sunrise: "06:51", sunset: "16:58", cond: "snow", high: 4, low: -3 },
-    ],
+        { day: "今天", cond: "partly_cloudy", high: 25, low: 10 },
+        { day: "周五", cond: "rain", high: 30, low: 14 },
+        { day: "周六", cond: "partly_cloudy", high: 24, low: 11 },
+        { day: "周日", cond: "rain", high: 27, low: 10 },
+        { day: "周一", cond: "rain", high: 27, low: 14 },
+        { day: "周二", cond: "partly_cloudy", high: 29, low: 14 },
+        { day: "周三", cond: "partly_cloudy", high: 29, low: 15 },
+        { day: "周四", cond: "rain", high: 30, low: 12 }
+    ]
 };
 
-// ============================================================================
-// Section 2: 参数与配置解析（Keychain / widgetParameter / Alert）
-// ============================================================================
-
-function normalizeApiHost(rawHost) {
-    if (typeof rawHost !== "string") return DEFAULT_API_HOST;
-    let cleaned = rawHost.trim();
-    if (!cleaned) return DEFAULT_API_HOST;
-    cleaned = cleaned.replace(/^https?:\/\//i, "");
-    const slashIdx = cleaned.indexOf("/");
-    if (slashIdx >= 0) {
-        cleaned = cleaned.slice(0, slashIdx);
+if (!shouldStopRender) {
+    let data;
+    try {
+        data = await getWeatherData();
+    } catch (error) {
+        if (isCredentialConfigError(error)) {
+            await presentCredentialSetup(error);
+            shouldStopRender = true;
+        } else {
+            throw error;
+        }
     }
-    cleaned = cleaned.trim().replace(/\/+$/, "");
-    return cleaned || DEFAULT_API_HOST;
-}
 
-function parseWidgetParam(rawParam) {
-    const empty = { apiKey: "", apiHost: DEFAULT_API_HOST, manualLocation: null };
-    if (rawParam === null || rawParam === undefined) return empty;
-    const text = String(rawParam).trim();
-    if (!text) return empty;
+    if (!shouldStopRender) {
+        const widget = new ListWidget();
+        widget.backgroundColor = THEME.bg;
+        const runtimePadding = getRuntimeWidgetPadding();
+        widget.setPadding(runtimePadding.top, runtimePadding.left, runtimePadding.bottom, runtimePadding.right);
 
-    // 1. JSON 字符串格式
-    if (text.startsWith("{")) {
-        try {
-            const obj = JSON.parse(text);
-            if (obj && typeof obj === "object") {
-                const apiKey = String(obj.apiKey || obj.key || "").trim();
-                const apiHost = normalizeApiHost(obj.apiHost || obj.host || DEFAULT_API_HOST);
-                let manualLocation = null;
-                const rawLat = obj.lat !== undefined ? obj.lat : obj.latitude;
-                const rawLon = obj.lon !== undefined ? obj.lon : obj.longitude;
-                const hasLat =
-                    typeof rawLat === "number" ||
-                    (typeof rawLat === "string" && rawLat.trim() !== "");
-                const hasLon =
-                    typeof rawLon === "number" ||
-                    (typeof rawLon === "string" && rawLon.trim() !== "");
-                if (hasLat && hasLon) {
-                    const lat = Number(rawLat);
-                    const lon = Number(rawLon);
-                    if (
-                        Number.isFinite(lat) &&
-                        Number.isFinite(lon) &&
-                        Math.abs(lat) <= 90 &&
-                        Math.abs(lon) <= 180
-                    ) {
-                        manualLocation = {
-                            name: String(obj.name || obj.city || "CUSTOM").trim().toUpperCase(),
-                            latitude: lat,
-                            longitude: lon,
-                            isFallback: false,
-                            fromGPS: false,
-                        };
-                    }
-                }
-                return { apiKey, apiHost, manualLocation };
+        const family = config.widgetFamily || "medium";
+        const isLarge = family === "large";
+        const layout = getLayoutMetrics(isLarge);
+
+        const main = widget.addStack();
+        main.layoutVertically();
+
+        buildHeader(main, data, isLarge, layout);
+        main.addSpacer(isLarge ? 16 : 10);
+        buildTimeline(main, data, isLarge, layout);
+
+        if (isLarge) {
+            main.addSpacer(18);
+            buildDaily(main, data, layout);
+        }
+
+        if (!config.runsInWidget) {
+            if (family === "large") {
+                widget.presentLarge();
+            } else {
+                widget.presentMedium();
             }
-        } catch (_) {
-            return empty;
-        }
-    }
-
-    // 2. 管道分隔格式：key|host
-    if (text.includes("|")) {
-        const parts = text.split("|");
-        const apiKey = String(parts[0] || "").trim();
-        const apiHost = normalizeApiHost(parts.slice(1).join("|"));
-        return { apiKey, apiHost, manualLocation: null };
-    }
-
-    // 3. 纯 API Key
-    return { apiKey: text, apiHost: DEFAULT_API_HOST, manualLocation: null };
-}
-
-function loadStoredConfig() {
-    if (typeof Keychain === "undefined") return null;
-    try {
-        if (!Keychain.contains(KEYCHAIN_CONFIG_KEY)) return null;
-        const raw = Keychain.get(KEYCHAIN_CONFIG_KEY);
-        if (!raw) return null;
-        const parsed = JSON.parse(raw);
-        if (!parsed || typeof parsed !== "object") return null;
-        return {
-            apiKey: String(parsed.apiKey || "").trim(),
-            apiHost: normalizeApiHost(parsed.apiHost || DEFAULT_API_HOST),
-        };
-    } catch (_) {
-        return null;
-    }
-}
-
-function saveStoredConfig(cfg) {
-    if (typeof Keychain === "undefined" || !cfg) return;
-    try {
-        const payload = {
-            apiKey: String(cfg.apiKey || "").trim(),
-            apiHost: normalizeApiHost(cfg.apiHost || DEFAULT_API_HOST),
-        };
-        Keychain.set(KEYCHAIN_CONFIG_KEY, JSON.stringify(payload));
-    } catch (_) {}
-}
-
-function clearStoredConfig() {
-    if (typeof Keychain === "undefined") return;
-    try {
-        if (Keychain.contains(KEYCHAIN_CONFIG_KEY) && typeof Keychain.remove === "function") {
-            Keychain.remove(KEYCHAIN_CONFIG_KEY);
-        }
-    } catch (_) {}
-}
-
-function resolveAuthConfig(rawParam) {
-    const fromParam = parseWidgetParam(rawParam);
-    const fromKeychain = loadStoredConfig();
-
-    if (fromParam.apiKey) {
-        return {
-            apiKey: fromParam.apiKey,
-            apiHost: fromParam.apiHost,
-            manualLocation: fromParam.manualLocation,
-            source: "parameter",
-        };
-    }
-
-    if (fromKeychain && fromKeychain.apiKey) {
-        return {
-            apiKey: fromKeychain.apiKey,
-            apiHost: fromKeychain.apiHost || DEFAULT_API_HOST,
-            manualLocation: fromParam.manualLocation,
-            source: "keychain",
-        };
-    }
-
-    if (DEFAULT_CONFIG.apiKey) {
-        return {
-            apiKey: DEFAULT_CONFIG.apiKey,
-            apiHost: normalizeApiHost(DEFAULT_CONFIG.apiHost),
-            manualLocation: fromParam.manualLocation,
-            source: "default",
-        };
-    }
-
-    return {
-        apiKey: "",
-        apiHost: fromParam.apiHost || DEFAULT_API_HOST,
-        manualLocation: fromParam.manualLocation,
-        source: "none",
-    };
-}
-
-async function promptInteractiveConfig(currentCfg) {
-    if (typeof Alert === "undefined") return null;
-    const alert = new Alert();
-    alert.title = "配置和风天气 API";
-    alert.message = "请输入和风天气 API Key 与 Host（默认 devapi.qweather.com，或填写专属 API Host；留空保存可清除已存配置）。";
-    alert.addTextField("API Key", (currentCfg && currentCfg.apiKey) || "");
-    alert.addTextField("API Host", (currentCfg && currentCfg.apiHost) || DEFAULT_API_HOST);
-    alert.addAction("保存并预览");
-    alert.addAction("仅预览示例效果");
-    alert.addCancelAction("取消");
-
-    const choice = await alert.presentAlert();
-    if (choice === 0) {
-        const apiKey = String(alert.textFieldValue(0) || "").trim();
-        const apiHost = normalizeApiHost(alert.textFieldValue(1) || DEFAULT_API_HOST);
-        if (apiKey) {
-            saveStoredConfig({ apiKey, apiHost });
-            return { apiKey, apiHost, useSample: false, cleared: false };
-        }
-        clearStoredConfig();
-        return { apiKey: "", apiHost, useSample: false, cleared: true };
-    }
-    if (choice === 1) {
-        return { apiKey: "", apiHost: DEFAULT_API_HOST, useSample: true, cleared: false };
-    }
-    return null;
-}
-
-async function promptErrorRecovery(reasonText) {
-    if (typeof Alert === "undefined") return "error";
-    const alert = new Alert();
-    alert.title = "请求失败";
-    alert.message = reasonText || "天气数据加载失败，请检查 Key、API Host 或网络连接。";
-    alert.addAction("重新配置 Key / Host");
-    alert.addAction("预览示例效果");
-    alert.addCancelAction("仅查看错误卡片");
-
-    const choice = await alert.presentAlert();
-    if (choice === 0) return "reconfigure";
-    if (choice === 1) return "sample";
-    return "error";
-}
-
-// ============================================================================
-// Section 3: 和风天气 v7 API 请求、GeoAPI 与定位/缓存管理
-// ============================================================================
-
-function isLegacyPublicHost(host) {
-    const h = normalizeApiHost(host).toLowerCase();
-    return h === "devapi.qweather.com" || h === "api.qweather.com" || h === "geoapi.qweather.com";
-}
-
-function resolveGeoEndpoint(apiHost) {
-    const normalized = normalizeApiHost(apiHost);
-    if (isLegacyPublicHost(normalized)) {
-        return { host: "geoapi.qweather.com", path: "/v2/city/lookup" };
-    }
-    return { host: normalized, path: "/geo/v2/city/lookup" };
-}
-
-function buildQWeatherRequest(host, path, params, apiKey, forceQueryKey = false) {
-    const normalizedHost = normalizeApiHost(host);
-    const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-    const queryEntries = [];
-    const safeParams = params || {};
-    for (const key of Object.keys(safeParams)) {
-        const val = safeParams[key];
-        if (val !== undefined && val !== null && val !== "") {
-            queryEntries.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(val))}`);
-        }
-    }
-    if ((forceQueryKey || isLegacyPublicHost(normalizedHost)) && apiKey) {
-        queryEntries.push(`key=${encodeURIComponent(apiKey)}`);
-    }
-    const qs = queryEntries.length > 0 ? `?${queryEntries.join("&")}` : "";
-    const url = `https://${normalizedHost}${normalizedPath}${qs}`;
-    const headers = {};
-    if (apiKey) {
-        headers["X-QW-Api-Key"] = apiKey;
-    }
-    return { url, headers };
-}
-
-async function fetchJsonWithAuthFallback(host, path, params, apiKey) {
-    const primary = buildQWeatherRequest(host, path, params, apiKey, false);
-    const req = new Request(primary.url);
-    req.headers = primary.headers;
-    req.timeoutInterval = 10;
-
-    let res = null;
-    let loadErr = null;
-    try {
-        res = await req.loadJSON();
-    } catch (err) {
-        loadErr = err;
-    }
-
-    const statusCode = req.response && req.response.statusCode ? Number(req.response.statusCode) : 200;
-    const bodyCode = res && res.code ? String(res.code) : "";
-
-    const isAuthFailure =
-        statusCode === 401 ||
-        statusCode === 403 ||
-        bodyCode === "401" ||
-        bodyCode === "403";
-
-    if (isAuthFailure && !isLegacyPublicHost(host) && apiKey) {
-        const fallback = buildQWeatherRequest(host, path, params, apiKey, true);
-        const retryReq = new Request(fallback.url);
-        retryReq.headers = fallback.headers;
-        retryReq.timeoutInterval = 10;
-        return await retryReq.loadJSON();
-    }
-
-    if (loadErr) {
-        throw loadErr;
-    }
-    return res;
-}
-
-function readJsonFile(filename) {
-    if (typeof FileManager === "undefined") return null;
-    try {
-        const fm = FileManager.local();
-        const path = fm.joinPath(fm.documentsDirectory(), filename);
-        if (!fm.fileExists(path)) return null;
-        return JSON.parse(fm.readString(path));
-    } catch (_) {
-        return null;
-    }
-}
-
-function writeJsonFile(filename, payload) {
-    if (typeof FileManager === "undefined") return;
-    try {
-        const fm = FileManager.local();
-        const path = fm.joinPath(fm.documentsDirectory(), filename);
-        fm.writeString(path, JSON.stringify(payload));
-    } catch (_) {}
-}
-
-function getCurrentLocationWithTimeout(timeoutSeconds = LOCATION_TIMEOUT_SECONDS) {
-    return new Promise((resolve, reject) => {
-        let settled = false;
-        let scriptTimer = null;
-        let fallbackTimer = null;
-
-        const cleanup = () => {
-            if (scriptTimer && typeof scriptTimer.invalidate === "function") {
-                try {
-                    scriptTimer.invalidate();
-                } catch (_) {}
-                scriptTimer = null;
-            }
-            if (fallbackTimer !== null && typeof clearTimeout === "function") {
-                clearTimeout(fallbackTimer);
-                fallbackTimer = null;
-            }
-        };
-
-        const onTimeout = () => {
-            if (settled) return;
-            settled = true;
-            cleanup();
-            reject(new Error("Location timeout"));
-        };
-
-        if (typeof Timer !== "undefined" && typeof Timer.schedule === "function") {
-            scriptTimer = Timer.schedule(timeoutSeconds, false, onTimeout);
-        } else if (typeof setTimeout === "function") {
-            fallbackTimer = setTimeout(onTimeout, Math.round(timeoutSeconds * 1000));
         }
 
-        Promise.resolve()
-            .then(() => Location.current())
-            .then((gps) => {
-                if (settled) return;
-                settled = true;
-                cleanup();
-                resolve(gps);
-            })
-            .catch((err) => {
-                if (settled) return;
-                settled = true;
-                cleanup();
-                reject(err);
-            });
-    });
+        Script.setWidget(widget);
+    }
 }
+Script.complete();
 
-async function resolveLocation(manualLocation) {
-    if (manualLocation && Number.isFinite(manualLocation.latitude) && Number.isFinite(manualLocation.longitude)) {
-        return {
-            name: String(manualLocation.name || "CUSTOM").toUpperCase(),
-            latitude: manualLocation.latitude,
-            longitude: manualLocation.longitude,
-            isFallback: false,
-            fromGPS: false,
-        };
-    }
+// ===== 运行时参数 =====
+// 运行时注入密钥；缺失则直接报错退出。
+function applyRuntimeSecrets(config, rawParam) {
+    const text = String(rawParam || "").trim();
+    const kv = parseRuntimeKv(text);
+    RUNTIME_KV_PARAMS = kv;
 
-    if (DEFAULT_CONFIG.useCurrentLocation && typeof Location !== "undefined") {
-        try {
-            if (typeof Location.setAccuracyToThreeKilometers === "function") {
-                Location.setAccuracyToThreeKilometers();
-            }
-            const gps = await getCurrentLocationWithTimeout(LOCATION_TIMEOUT_SECONDS);
-            if (gps && Number.isFinite(gps.latitude) && Number.isFinite(gps.longitude)) {
-                const prev = readJsonFile(LAST_LOCATION_FILENAME);
-                const loc = {
-                    name: (prev && prev.name) || DEFAULT_CONFIG.fallbackLocation.name,
-                    latitude: gps.latitude,
-                    longitude: gps.longitude,
-                    isFallback: false,
-                    fromGPS: true,
-                };
-                writeJsonFile(LAST_LOCATION_FILENAME, {
-                    latitude: loc.latitude,
-                    longitude: loc.longitude,
-                    name: loc.name,
-                    timestamp: Date.now(),
-                });
-                return loc;
-            }
-        } catch (_) {}
-    }
+    let host = "";
+    let key = "";
+    let token = "";
 
-    const lastLoc = readJsonFile(LAST_LOCATION_FILENAME);
-    if (lastLoc && Number.isFinite(lastLoc.latitude) && Number.isFinite(lastLoc.longitude)) {
-        return {
-            name: String(lastLoc.name || DEFAULT_CONFIG.fallbackLocation.name).toUpperCase(),
-            latitude: lastLoc.latitude,
-            longitude: lastLoc.longitude,
-            isFallback: false,
-            fromGPS: false,
-        };
-    }
-
-    return {
-        name: DEFAULT_CONFIG.fallbackLocation.name,
-        latitude: DEFAULT_CONFIG.fallbackLocation.latitude,
-        longitude: DEFAULT_CONFIG.fallbackLocation.longitude,
-        isFallback: true,
-        fromGPS: false,
-    };
-}
-
-async function fetchQWeatherData(authCfg, loc) {
-    const locationParam = `${Number(loc.longitude).toFixed(2)},${Number(loc.latitude).toFixed(2)}`;
-    const geoEndpoint = resolveGeoEndpoint(authCfg.apiHost);
-
-    const [nowRes, hourlyRes, dailyRes, geoRes] = await Promise.all([
-        fetchJsonWithAuthFallback(authCfg.apiHost, "/v7/weather/now", { location: locationParam, lang: "zh" }, authCfg.apiKey),
-        fetchJsonWithAuthFallback(authCfg.apiHost, "/v7/weather/24h", { location: locationParam, lang: "zh" }, authCfg.apiKey),
-        fetchJsonWithAuthFallback(authCfg.apiHost, "/v7/weather/7d", { location: locationParam, lang: "zh" }, authCfg.apiKey),
-        fetchJsonWithAuthFallback(geoEndpoint.host, geoEndpoint.path, { location: locationParam, lang: "zh" }, authCfg.apiKey).catch(() => null),
-    ]);
-
-    if (!nowRes || String(nowRes.code) !== "200" || !nowRes.now) {
-        throw new Error(`和风实况接口异常: ${nowRes ? nowRes.code : "empty"}`);
-    }
-    if (!hourlyRes || String(hourlyRes.code) !== "200" || !Array.isArray(hourlyRes.hourly)) {
-        throw new Error(`和风逐小时接口异常: ${hourlyRes ? hourlyRes.code : "empty"}`);
-    }
-    if (!dailyRes || String(dailyRes.code) !== "200" || !Array.isArray(dailyRes.daily)) {
-        throw new Error(`和风逐日接口异常: ${dailyRes ? dailyRes.code : "empty"}`);
-    }
-
-    let resolvedCity = "";
-    if (geoRes && String(geoRes.code) === "200" && Array.isArray(geoRes.location) && geoRes.location.length > 0) {
-        const g = geoRes.location[0];
-        resolvedCity = g.name || g.adm2 || g.adm1 || "";
-    }
-
-    if (!resolvedCity && typeof Location !== "undefined" && typeof Location.reverseGeocode === "function") {
-        try {
-            const geocode = await Location.reverseGeocode(loc.latitude, loc.longitude, "zh_CN");
-            if (Array.isArray(geocode) && geocode.length > 0) {
-                const first = geocode[0];
-                resolvedCity = first.locality || first.subLocality || first.administrativeArea || "";
-            }
-        } catch (_) {}
-    }
-
-    const finalName = String(resolvedCity || loc.name || DEFAULT_CONFIG.fallbackLocation.name).toUpperCase();
-    if (loc.fromGPS && resolvedCity) {
-        writeJsonFile(LAST_LOCATION_FILENAME, {
-            latitude: loc.latitude,
-            longitude: loc.longitude,
-            name: finalName,
-            timestamp: Date.now(),
-        });
-    }
-
-    return normalizeQWeatherPayload(nowRes, hourlyRes, dailyRes, finalName);
-}
-
-async function getWeatherState(authCfg) {
-    if (!authCfg || !authCfg.apiKey) {
-        return {
-            status: "setup",
-            data: null,
-            message: "未配置和风天气 API Key",
-        };
-    }
-
-    const loc = await resolveLocation(authCfg.manualLocation);
-    const locationKey = `${Number(loc.longitude).toFixed(2)},${Number(loc.latitude).toFixed(2)}`;
-    const cache = readJsonFile(CACHE_FILENAME);
-    const maxAgeMs = DEFAULT_CONFIG.cacheMinutes * 60 * 1000;
-
-    if (
-        cache &&
-        cache.data &&
-        cache.locationKey === locationKey &&
-        Date.now() - Number(cache.timestamp || 0) < maxAgeMs
-    ) {
-        return {
-            status: "ok",
-            data: applyDebugOverrides(cache.data),
-            message: "cache",
-        };
-    }
-
-    try {
-        const live = await fetchQWeatherData(authCfg, loc);
-        if (!loc.isFallback) {
-            writeJsonFile(CACHE_FILENAME, {
-                timestamp: Date.now(),
-                locationKey,
-                data: live,
-            });
+    if (Object.keys(kv).length > 0) {
+        // 键值模式：host=...;key=...;token=...;mac=true
+        RUNTIME_MAC_MODE_HINT = parseBooleanLike(kv.mac || kv.m || "");
+        if (hasOwnValue(kv, "padding") || hasOwnValue(kv, "pad") || hasOwnValue(kv, "p")) {
+            const padValue = kv.padding || kv.pad || kv.p;
+            RUNTIME_ENABLE_EXTRA_PADDING = parseBooleanLike(padValue);
+        } else {
+            RUNTIME_ENABLE_EXTRA_PADDING = false;
         }
-        return {
-            status: "ok",
-            data: applyDebugOverrides(live),
-            message: "live",
-        };
-    } catch (err) {
-        if (cache && cache.data) {
-            return {
-                status: "stale",
-                data: applyDebugOverrides(cache.data),
-                message: err ? String(err.message || err) : "stale_cache",
-            };
-        }
-        return {
-            status: "error",
-            data: null,
-            message: err ? String(err.message || err) : "fetch_failed",
-        };
-    }
-}
-
-// ============================================================================
-// Section 4: 数据规范化、天气代码映射与昼夜判定（纯函数）
-// ============================================================================
-
-function parseWindScaleMax(windScale) {
-    if (windScale === null || windScale === undefined) return 0;
-    const str = String(windScale);
-    const matches = str.match(/\d+/g);
-    if (!matches || matches.length === 0) return 0;
-    return Math.max(...matches.map((n) => parseInt(n, 10)).filter(Number.isFinite));
-}
-
-function mapQWeatherCode(iconCode, text, windSpeed, windScale) {
-    const code = parseInt(String(iconCode || "").trim(), 10);
-    const desc = String(text || "");
-
-    let base = null;
-    if (code === 100 || code === 150) {
-        base = "clear";
-    } else if (code === 102 || code === 103 || code === 152 || code === 153) {
-        base = "partly_cloudy";
-    } else if (code === 101 || code === 151) {
-        base = "cloudy";
-    } else if (code === 104 || code === 154) {
-        base = "overcast";
-    } else if (code === 302 || code === 303 || code === 304) {
-        base = "thunder";
-    } else if (code === 313 || code === 404 || code === 405 || code === 406 || code === 456) {
-        base = "sleet";
-    } else if (code >= 300 && code <= 399) {
-        base = "rain";
-    } else if (code >= 400 && code <= 499) {
-        base = "snow";
-    } else if (code === 500 || code === 501 || code === 509 || code === 510 || code === 514 || code === 515) {
-        base = "fog";
-    } else if (
-        code === 502 ||
-        code === 503 ||
-        code === 504 ||
-        code === 507 ||
-        code === 508 ||
-        code === 511 ||
-        code === 512 ||
-        code === 513
-    ) {
-        base = "haze";
+        host = String(kv.host || config.qweatherApiHost || "").trim();
+        key = String(kv.key || config.qweatherKey || "").trim();
+        token = String(kv.token || config.qweatherToken || "").trim();
     } else {
-        // 未知或 900/901/999 兜底：先尝试文本关键词
-        if (/雷/.test(desc)) base = "thunder";
-        else if (/(雨夹雪|冻雨)/.test(desc)) base = "sleet";
-        else if (/雨/.test(desc)) base = "rain";
-        else if (/雪/.test(desc)) base = "snow";
-        else if (/雾/.test(desc)) base = "fog";
-        else if (/(霾|沙|尘)/.test(desc)) base = "haze";
-        else if (/阴/.test(desc)) base = "overcast";
-        else if (/晴间多云|少云/.test(desc)) base = "partly_cloudy";
-        else if (/晴/.test(desc)) base = "clear";
-        else base = "cloudy";
-    }
-
-    // 大风提升规则：仅对非降水/非能见度基础天气提升
-    const canPromoteWind =
-        base === "clear" ||
-        base === "partly_cloudy" ||
-        base === "cloudy" ||
-        base === "overcast";
-
-    if (canPromoteWind) {
-        const speedVal = Number(windSpeed);
-        const scaleMax = parseWindScaleMax(windScale);
-        if (
-            (Number.isFinite(speedVal) && speedVal >= 39) ||
-            scaleMax >= 6 ||
-            /(大风|狂风|烈风|暴风|台风|飓风)/.test(desc)
-        ) {
-            return "wind";
+        // 旧格式：host,key[,token][,true]
+        RUNTIME_MAC_MODE_HINT = parseThirdParamBoolean(text);
+        const parts = splitRuntimeParams(text);
+        if (parts.length > 0 && isBooleanString(parts[parts.length - 1])) {
+            RUNTIME_ENABLE_EXTRA_PADDING = parseBooleanString(parts.pop());
+        } else {
+            RUNTIME_ENABLE_EXTRA_PADDING = false;
         }
+        host = String(parts[0] || config.qweatherApiHost || "").trim();
+        key = String(parts[1] || config.qweatherKey || "").trim();
+        token = String(parts[2] || config.qweatherToken || "").trim();
     }
 
-    return base;
+    if (!host) {
+        throw new Error(
+            "缺少和风 API Host。请在小组件参数填写: host,key 或 host,key,token，或键值格式 host=...;key=..."
+        );
+    }
+    if (!key && !token) {
+        throw new Error(
+            "缺少和风凭据。请在小组件参数填写: host,key 或 host,key,token，或键值格式 host=...;key=..."
+        );
+    }
+
+    config.qweatherApiHost = host;
+    config.qweatherKey = key;
+    config.qweatherToken = token;
 }
 
-function conditionToZh(condition) {
-    switch (condition) {
-        case "clear": return "晴";
-        case "partly_cloudy": return "晴间多云";
-        case "cloudy": return "多云";
-        case "overcast": return "阴";
-        case "rain": return "雨";
-        case "thunder": return "雷阵雨";
-        case "sleet": return "雨夹雪";
-        case "snow": return "雪";
-        case "fog": return "雾";
-        case "haze": return "霾";
-        case "wind": return "大风";
-        default: return "多云";
-    }
+// 统一读取运行时键值参数（仅当使用 key=value 传参时有值）。
+function getRuntimeParam(key, fallback = "") {
+    const k = String(key || "").trim().toLowerCase();
+    if (!k) return fallback;
+    if (!Object.prototype.hasOwnProperty.call(RUNTIME_KV_PARAMS, k)) return fallback;
+    const v = RUNTIME_KV_PARAMS[k];
+    return v == null ? fallback : String(v);
 }
 
-function parseIsoLocalTime(isoStr) {
-    if (typeof isoStr !== "string") return null;
-    const m = isoStr.trim().match(/^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})/);
-    if (!m) return null;
-    const hour = parseInt(m[2], 10);
-    const minute = parseInt(m[3], 10);
-    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
-    return {
-        date: m[1],
-        hour,
-        minute,
-        totalMinutes: hour * 60 + minute,
-    };
+function isBooleanString(value) {
+    const v = String(value || "").trim().toLowerCase();
+    return v === "true" || v === "false";
 }
 
-function parseHHMM(hhmm) {
-    if (typeof hhmm !== "string") return null;
-    const m = hhmm.trim().match(/^(\d{1,2}):(\d{2})$/);
-    if (!m) return null;
-    const hour = parseInt(m[1], 10);
-    const minute = parseInt(m[2], 10);
-    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
-    return hour * 60 + minute;
+function parseBooleanString(value) {
+    return String(value || "").trim().toLowerCase() === "true";
 }
 
-function isDaylightSlot(fxTime, dailyList) {
-    const parsed = parseIsoLocalTime(fxTime);
-    if (!parsed) return true;
-
-    let sunriseMin = null;
-    let sunsetMin = null;
-
-    if (Array.isArray(dailyList) && dailyList.length > 0) {
-        const matched = dailyList.find((d) => d && d.fxDate === parsed.date) || dailyList[0];
-        if (matched) {
-            sunriseMin = parseHHMM(matched.sunrise);
-            sunsetMin = parseHHMM(matched.sunset);
-        }
-    }
-
-    if (sunriseMin === null || sunsetMin === null || sunsetMin <= sunriseMin) {
-        sunriseMin = 7 * 60;
-        sunsetMin = 19 * 60;
-    }
-
-    return parsed.totalMinutes >= sunriseMin && parsed.totalMinutes < sunsetMin;
+function parseThirdParamBoolean(rawParam) {
+    const parts = splitRuntimeParams(rawParam);
+    const third = String(parts[2] || "").toLowerCase();
+    return third === "true" || third === "1" || third === "yes";
 }
 
-function formatWeekday(fxDateStr, index) {
-    if (index === 0) return "今天";
-    const days = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-    if (typeof fxDateStr === "string") {
-        const m = fxDateStr.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
-        if (m) {
-            const d = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
-            return days[d.getDay()];
-        }
-    }
-    const fallback = new Date(fxDateStr);
-    if (!Number.isNaN(fallback.getTime())) {
-        return days[fallback.getDay()];
-    }
-    return "";
+function splitRuntimeParams(rawParam) {
+    return String(rawParam || "")
+        .split(/[，,]/)
+        .map(s => s.trim())
+        .filter(Boolean);
 }
 
-function normalizeHourlySeries(hourlyItems, fallbackTemp, fallbackCond) {
-    const safeTemp = Number.isFinite(Number(fallbackTemp)) ? Math.round(Number(fallbackTemp)) : 20;
-    const safeCond = VALID_CONDITIONS.includes(fallbackCond) ? fallbackCond : "cloudy";
-
-    const conds = [];
-    const temps = [];
-    const times = [];
-
-    if (Array.isArray(hourlyItems)) {
-        const slice = hourlyItems.slice(0, 24);
-        for (const item of slice) {
-            if (!item || typeof item !== "object") continue;
-            const tVal = Number(item.temp);
-            temps.push(Number.isFinite(tVal) ? Math.round(tVal) : safeTemp);
-            conds.push(mapQWeatherCode(item.icon, item.text, item.windSpeed, item.windScale));
-            times.push(typeof item.fxTime === "string" ? item.fxTime : "");
-        }
+function parseRuntimeKv(rawParam) {
+    const text = String(rawParam || "").trim();
+    if (!text.includes("=")) return {};
+    const out = {};
+    const items = text.split(/[;&]/).map(s => s.trim()).filter(Boolean);
+    for (const item of items) {
+        const idx = item.indexOf("=");
+        if (idx <= 0) continue;
+        const k = item.slice(0, idx).trim().toLowerCase();
+        const v = item.slice(idx + 1).trim();
+        if (!k) continue;
+        out[k] = v;
     }
-
-    if (conds.length === 0) {
-        conds.push(safeCond);
-        temps.push(safeTemp);
-        times.push("");
-    }
-
-    const firstParsed = parseIsoLocalTime(times[0]);
-    const startHour = firstParsed ? firstParsed.hour : new Date().getHours();
-
-    return { conds, temps, times, startHour };
-}
-
-function normalizeQWeatherPayload(nowRes, hourlyRes, dailyRes, locationName) {
-    const now = (nowRes && nowRes.now) || {};
-    const currentTemp = Number.isFinite(Number(now.temp)) ? Math.round(Number(now.temp)) : 20;
-    const currentCondition = mapQWeatherCode(now.icon, now.text, now.windSpeed, now.windScale);
-    const conditionText = String(now.text || conditionToZh(currentCondition));
-
-    const hourlySeries = normalizeHourlySeries(
-        hourlyRes && hourlyRes.hourly,
-        currentTemp,
-        currentCondition
-    );
-
-    const rawDaily = Array.isArray(dailyRes && dailyRes.daily) ? dailyRes.daily.slice(0, 8) : [];
-    const daily = [];
-    for (const d of rawDaily) {
-        if (!d || typeof d !== "object") continue;
-        daily.push({
-            day: formatWeekday(d.fxDate, daily.length),
-            fxDate: String(d.fxDate || ""),
-            sunrise: String(d.sunrise || ""),
-            sunset: String(d.sunset || ""),
-            cond: mapQWeatherCode(d.iconDay, d.textDay, d.windSpeedDay, d.windScaleDay),
-            high: Number.isFinite(Number(d.tempMax)) ? Math.round(Number(d.tempMax)) : currentTemp,
-            low: Number.isFinite(Number(d.tempMin)) ? Math.round(Number(d.tempMin)) : currentTemp,
-        });
-    }
-
-    const high = daily.length > 0 ? daily[0].high : Math.max(...hourlySeries.temps);
-    const low = daily.length > 0 ? daily[0].low : Math.min(...hourlySeries.temps);
-
-    return {
-        location: String(locationName || DEFAULT_CONFIG.fallbackLocation.name).toUpperCase(),
-        conditionText,
-        currentTemp,
-        high,
-        low,
-        currentCondition,
-        hourly: hourlySeries.conds,
-        hourlyTemps: hourlySeries.temps,
-        hourlyTimes: hourlySeries.times,
-        startHour: hourlySeries.startHour,
-        daily,
-    };
-}
-
-function applyDebugOverrides(weather) {
-    if (!weather || !DEBUG_CONFIG.forceCondition) return weather;
-    if (!VALID_CONDITIONS.includes(DEBUG_CONFIG.forceCondition)) return weather;
-
-    const forced = { ...weather };
-    forced.currentCondition = DEBUG_CONFIG.forceCondition;
-    forced.conditionText = conditionToZh(DEBUG_CONFIG.forceCondition);
-
-    if (DEBUG_CONFIG.applyToTimeline && Array.isArray(forced.hourly)) {
-        forced.hourly = forced.hourly.map(() => DEBUG_CONFIG.forceCondition);
-    }
-    if (DEBUG_CONFIG.applyToDaily && Array.isArray(forced.daily)) {
-        forced.daily = forced.daily.map((item) => ({ ...item, cond: DEBUG_CONFIG.forceCondition }));
-    }
-    return forced;
-}
-
-// ============================================================================
-// Section 5: 布局指标计算（Small / Medium / Large）与细腻哑光纸纹背景（Matte Paper-Grain）
-// ============================================================================
-
-function clamp(value, min, max) {
-    return Math.max(min, Math.min(max, value));
-}
-
-function computeLayoutMetrics(family, screenSize) {
-    const fam = family === "small" || family === "large" ? family : "medium";
-    const screen =
-        screenSize ||
-        (typeof Device !== "undefined" && typeof Device.screenSize === "function"
-            ? Device.screenSize()
-            : { width: 393, height: 852 });
-
-    const shortSide = Math.min(screen.width, screen.height);
-    const longSide = Math.max(screen.width, screen.height);
-    const key = `${Math.round(shortSide)}x${Math.round(longSide)}`;
-    const entry = IOS_WIDGET_SIZE_MAP[key];
-
-    let widgetWidth;
-    let widgetHeight;
-    if (entry && entry[fam]) {
-        widgetWidth = entry[fam].w;
-        widgetHeight = entry[fam].h;
-    } else {
-        const scale = clamp(shortSide / 393, 0.85, 1.15);
-        const base = IOS_WIDGET_SIZE_MAP["393x852"][fam];
-        widgetWidth = Math.round(base.w * scale);
-        widgetHeight = Math.round(base.h * scale);
-    }
-
-    const padding =
-        fam === "small"
-            ? { top: 14, left: 14, bottom: 14, right: 14 }
-            : fam === "large"
-                ? { top: 18, left: 18, bottom: 16, right: 18 }
-                : { top: 14, left: 18, bottom: 12, right: 18 };
-
-    const contentWidth = Math.max(80, widgetWidth - padding.left - padding.right);
-    const barWidth = contentWidth;
-    const barHeight = fam === "large" ? 30 : 28;
-    const labelsHeight = 16;
-
-    return {
-        family: fam,
-        widgetWidth,
-        widgetHeight,
-        padding,
-        contentWidth,
-        barWidth,
-        barHeight,
-        labelsHeight,
-        tempFontSize: fam === "small" ? 56 : fam === "large" ? 84 : 74,
-        tempScaleX: fam === "small" ? 0.86 : 0.84,
-        cityFontSize: fam === "large" ? 11 : 10,
-        condFontSize: fam === "small" ? 16 : fam === "large" ? 23 : 20,
-        mainIconSize: fam === "small" ? 46 : fam === "large" ? 88 : 74,
-        dailyIconSize: 32,
-        dailyColWidth(dayCount) {
-            const count = Math.max(1, Math.min(8, Number(dayCount) || 7));
-            return Math.floor(contentWidth / count);
-        },
-    };
-}
-
-function getSpeckleCacheFilename(width, height) {
-    return `weather-widget-bg-${BG_SPECKLE_VERSION}-${Math.round(width)}x${Math.round(height)}.png`;
-}
-
-function hash2d(x, y, seed) {
-    let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(seed | 0, 1442695041);
-    h = Math.imul(h ^ (h >>> 13), 1274126177);
-    h ^= h >>> 16;
-    return (h >>> 0) / 4294967296;
-}
-
-function buildGaussianKernel1D(sigma) {
-    const s = Math.max(0.1, Number(sigma) || 1);
-    const radius = Math.max(1, Math.ceil(3 * s));
-    const kernel = new Float32Array(radius * 2 + 1);
-    const inv2s2 = 1 / (2 * s * s);
-    let sum = 0;
-    for (let k = -radius; k <= radius; k++) {
-        const w = Math.exp(-(k * k) * inv2s2);
-        kernel[k + radius] = w;
-        sum += w;
-    }
-    for (let i = 0; i < kernel.length; i++) {
-        kernel[i] /= sum;
-    }
-    return { radius, kernel };
-}
-
-function blurPeriodicSeparable(src, size, sigma) {
-    const { radius, kernel } = buildGaussianKernel1D(sigma);
-    const temp = new Float32Array(size * size);
-    const out = new Float32Array(size * size);
-    const isPow2 = (size & (size - 1)) === 0;
-    const mask = size - 1;
-
-    for (let y = 0; y < size; y++) {
-        const rowOffset = y * size;
-        for (let x = 0; x < size; x++) {
-            let acc = 0;
-            for (let k = -radius; k <= radius; k++) {
-                const sx = isPow2 ? (x + k) & mask : (((x + k) % size) + size) % size;
-                acc += src[rowOffset + sx] * kernel[k + radius];
-            }
-            temp[rowOffset + x] = acc;
-        }
-    }
-
-    for (let y = 0; y < size; y++) {
-        const rowOffset = y * size;
-        for (let x = 0; x < size; x++) {
-            let acc = 0;
-            for (let k = -radius; k <= radius; k++) {
-                const sy = isPow2 ? (y + k) & mask : (((y + k) % size) + size) % size;
-                acc += temp[sy * size + x] * kernel[k + radius];
-            }
-            out[rowOffset + x] = acc;
-        }
-    }
-
     return out;
 }
 
-function buildPaperGrainTileRgb(cfg = BG_PAPER_GRAIN) {
-    const size = cfg.tilePx;
-    const total = size * size;
-    const seedA = cfg.seed | 0;
-    const seedB = (cfg.seed ^ 0x9e3779b9) | 0;
-    const noise = new Float32Array(total);
-
-    for (let y = 0; y < size; y++) {
-        const rowOffset = y * size;
-        for (let x = 0; x < size; x++) {
-            noise[rowOffset + x] = hash2d(x, y, seedA) + hash2d(x, y, seedB) - 1;
-        }
-    }
-
-    const fine = blurPeriodicSeparable(noise, size, cfg.sigmaFinePx);
-    const coarse = blurPeriodicSeparable(noise, size, cfg.sigmaCoarsePx);
-    const dog = new Float32Array(total);
-    let mean = 0;
-    for (let i = 0; i < total; i++) {
-        const v = fine[i] - coarse[i];
-        dog[i] = v;
-        mean += v;
-    }
-    mean /= total;
-
-    let varSum = 0;
-    for (let i = 0; i < total; i++) {
-        const d = dog[i] - mean;
-        varSum += d * d;
-    }
-    const invStd = varSum > 0 ? 1 / Math.sqrt(varSum / total) : 0;
-
-    const [baseR, baseG, baseB] = cfg.baseRgb;
-    const [hiR, hiG, hiB] = cfg.highlightDelta;
-    const [shR, shG, shB] = cfg.shadowDelta;
-    const rgb = new Uint8Array(total * 3);
-
-    for (let i = 0; i < total; i++) {
-        const n = (dog[i] - mean) * invStd;
-        let r, g, b;
-        if (n >= 0) {
-            r = baseR + n * hiR;
-            g = baseG + n * hiG;
-            b = baseB + n * hiB;
-        } else {
-            const mag = -n;
-            r = baseR + mag * shR;
-            g = baseG + mag * shG;
-            b = baseB + mag * shB;
-        }
-        const idx = i * 3;
-        rgb[idx] = clamp(Math.round(r), 0, 255);
-        rgb[idx + 1] = clamp(Math.round(g), 0, 255);
-        rgb[idx + 2] = clamp(Math.round(b), 0, 255);
-    }
-
-    return rgb;
+function parseBooleanLike(value) {
+    const s = String(value || "").trim().toLowerCase();
+    return s === "true" || s === "1" || s === "yes" || s === "on";
 }
 
-let CRC32_TABLE = null;
-function getCrc32Table() {
-    if (CRC32_TABLE) return CRC32_TABLE;
-    const table = new Uint32Array(256);
-    for (let n = 0; n < 256; n++) {
-        let c = n;
-        for (let k = 0; k < 8; k++) {
-            c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
-        }
-        table[n] = c >>> 0;
-    }
-    CRC32_TABLE = table;
-    return table;
+function hasOwnValue(obj, key) {
+    return Object.prototype.hasOwnProperty.call(obj, key);
 }
 
-function crc32(buf, start = 0, len = buf.length - start) {
-    const table = getCrc32Table();
-    let c = 0xffffffff;
-    const end = start + len;
-    for (let i = start; i < end; i++) {
-        c = table[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
-    }
-    return (c ^ 0xffffffff) >>> 0;
-}
-
-function adler32(buf) {
-    let s1 = 1;
-    let s2 = 0;
-    const mod = 65521;
-    for (let i = 0; i < buf.length; i++) {
-        s1 += buf[i];
-        if (s1 >= mod) s1 -= mod;
-        s2 += s1;
-        if (s2 >= mod) s2 -= mod;
-    }
-    return ((s2 << 16) | s1) >>> 0;
-}
-
-function writeUint32BE(arr, offset, value) {
-    arr[offset] = (value >>> 24) & 0xff;
-    arr[offset + 1] = (value >>> 16) & 0xff;
-    arr[offset + 2] = (value >>> 8) & 0xff;
-    arr[offset + 3] = value & 0xff;
-}
-
-function encodeRgbPng(width, height, rgbPixels) {
-    const w = Math.max(1, Math.round(width));
-    const h = Math.max(1, Math.round(height));
-    const rowBytes = w * 3;
-    const stride = rowBytes + 1;
-    const raw = new Uint8Array(h * stride);
-
-    for (let y = 0; y < h; y++) {
-        const dstRow = y * stride;
-        raw[dstRow] = 0;
-        const srcRow = y * rowBytes;
-        raw.set(rgbPixels.subarray(srcRow, srcRow + rowBytes), dstRow + 1);
-    }
-
-    const maxBlock = 65535;
-    const blockCount = Math.max(1, Math.ceil(raw.length / maxBlock));
-    const zlibLen = 2 + blockCount * 5 + raw.length + 4;
-    const zlibBuf = new Uint8Array(zlibLen);
-    zlibBuf[0] = 0x78;
-    zlibBuf[1] = 0x01;
-
-    let zPos = 2;
-    let rawPos = 0;
-    while (rawPos < raw.length || zPos === 2) {
-        const remaining = raw.length - rawPos;
-        const blockLen = Math.min(maxBlock, remaining);
-        const isFinal = rawPos + blockLen >= raw.length ? 1 : 0;
-        const nlen = (~blockLen) & 0xffff;
-        zlibBuf[zPos++] = isFinal;
-        zlibBuf[zPos++] = blockLen & 0xff;
-        zlibBuf[zPos++] = (blockLen >>> 8) & 0xff;
-        zlibBuf[zPos++] = nlen & 0xff;
-        zlibBuf[zPos++] = (nlen >>> 8) & 0xff;
-        zlibBuf.set(raw.subarray(rawPos, rawPos + blockLen), zPos);
-        zPos += blockLen;
-        rawPos += blockLen;
-    }
-    writeUint32BE(zlibBuf, zPos, adler32(raw));
-
-    const ihdrData = new Uint8Array(13);
-    writeUint32BE(ihdrData, 0, w);
-    writeUint32BE(ihdrData, 4, h);
-    ihdrData[8] = 8;
-    ihdrData[9] = 2;
-    ihdrData[10] = 0;
-    ihdrData[11] = 0;
-    ihdrData[12] = 0;
-
-    const totalLen = 8 + (12 + 13) + (12 + zlibLen) + 12;
-    const png = new Uint8Array(totalLen);
-    png.set([137, 80, 78, 71, 13, 10, 26, 10], 0);
-
-    let offset = 8;
-    const writeChunk = (typeStr, data) => {
-        const dataLen = data ? data.length : 0;
-        writeUint32BE(png, offset, dataLen);
-        offset += 4;
-        const typeStart = offset;
-        for (let i = 0; i < 4; i++) {
-            png[offset++] = typeStr.charCodeAt(i);
-        }
-        if (dataLen > 0) {
-            png.set(data, offset);
-            offset += dataLen;
-        }
-        const crc = crc32(png, typeStart, 4 + dataLen);
-        writeUint32BE(png, offset, crc);
-        offset += 4;
-    };
-
-    writeChunk("IHDR", ihdrData);
-    writeChunk("IDAT", zlibBuf);
-    writeChunk("IEND", null);
-    return png;
-}
-
-const BASE64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-function uint8ToBase64(bytes) {
-    const len = bytes.length;
-    const parts = [];
-    for (let i = 0; i < len; i += 3) {
-        const b0 = bytes[i];
-        const has1 = i + 1 < len;
-        const has2 = i + 2 < len;
-        const b1 = has1 ? bytes[i + 1] : 0;
-        const b2 = has2 ? bytes[i + 2] : 0;
-        const n = (b0 << 16) | (b1 << 8) | b2;
-        parts.push(
-            BASE64_CHARS[(n >>> 18) & 63] +
-            BASE64_CHARS[(n >>> 12) & 63] +
-            (has1 ? BASE64_CHARS[(n >>> 6) & 63] : "=") +
-            (has2 ? BASE64_CHARS[n & 63] : "=")
-        );
-    }
-    return parts.join("");
-}
-
-function makePaperGrainTileImage(cfg = BG_PAPER_GRAIN) {
-    if (typeof Data === "undefined" || typeof Image === "undefined" || typeof Image.fromData !== "function") {
-        return null;
-    }
-    try {
-        const rgb = buildPaperGrainTileRgb(cfg);
-        const pngBytes = encodeRgbPng(cfg.tilePx, cfg.tilePx, rgb);
-        let data = null;
-        if (typeof Data.fromBase64String === "function") {
-            data = Data.fromBase64String(uint8ToBase64(pngBytes));
-        } else if (typeof Data.fromBytes === "function") {
-            data = Data.fromBytes(Array.from(pngBytes));
-        }
-        if (!data) return null;
-        return Image.fromData(data) || null;
-    } catch (_) {
-        return null;
-    }
-}
-
-function makeSpeckledBackgroundImage(width, height) {
-    const w = Math.max(1, Math.round(width));
-    const h = Math.max(1, Math.round(height));
-    const filename = getSpeckleCacheFilename(w, h);
-
-    if (typeof FileManager !== "undefined") {
-        try {
-            const fm = FileManager.local();
-            const cachePath = fm.joinPath(fm.documentsDirectory(), filename);
-            if (fm.fileExists(cachePath) && typeof fm.readImage === "function") {
-                const cachedImg = fm.readImage(cachePath);
-                if (cachedImg) return cachedImg;
-            }
-        } catch (_) {}
-    }
-
-    const ctx = new DrawContext();
-    ctx.size = new Size(w, h);
-    ctx.opaque = true;
-    ctx.respectScreenScale = true;
-
-    ctx.setFillColor(new Color(PALETTE.bg));
-    ctx.fillRect(new Rect(0, 0, w, h));
-
-    const tileImg = makePaperGrainTileImage(BG_PAPER_GRAIN);
-    if (tileImg) {
-        const step = BG_PAPER_GRAIN.tilePt;
-        for (let ty = 0; ty < h; ty += step) {
-            for (let tx = 0; tx < w; tx += step) {
-                ctx.drawImageInRect(tileImg, new Rect(tx, ty, step, step));
-            }
-        }
-    }
-
-    const img = ctx.getImage();
-
-    if (tileImg && typeof FileManager !== "undefined") {
-        try {
-            const fm = FileManager.local();
-            const dir = fm.documentsDirectory();
-            const cachePath = fm.joinPath(dir, filename);
-            if (typeof fm.listContents === "function" && typeof fm.remove === "function") {
-                try {
-                    const currentPrefix = `weather-widget-bg-${BG_SPECKLE_VERSION}-`;
-                    const entries = fm.listContents(dir);
-                    if (Array.isArray(entries)) {
-                        for (const entry of entries) {
-                            const name = String(entry || "");
-                            if (
-                                name.startsWith("weather-widget-bg-v") &&
-                                name.endsWith(".png") &&
-                                !name.startsWith(currentPrefix)
-                            ) {
-                                try {
-                                    fm.remove(fm.joinPath(dir, name));
-                                } catch (_) {}
-                            }
-                        }
-                    }
-                } catch (_) {}
-            }
-            if (typeof fm.writeImage === "function") {
-                fm.writeImage(cachePath, img);
-            }
-        } catch (_) {}
-    }
-
-    return img;
-}
-
-function applyWidgetBackground(widget, layout) {
-    widget.backgroundColor = new Color(PALETTE.bg);
-    if (!DEFAULT_CONFIG.enableSpeckleTexture) return;
-    try {
-        const bgImg = makeSpeckledBackgroundImage(layout.widgetWidth, layout.widgetHeight);
-        if (bgImg) {
-            widget.backgroundImage = bgImg;
-        }
-    } catch (_) {}
-}
-
-// ============================================================================
-// Section 6: 11 种已批准矢量图标绘制（DrawContext 1:1 移植）
-// ============================================================================
-
-function toColor(color) {
-    return typeof color === "string" ? new Color(color) : color;
-}
-
-function fillCircle(ctx, cx, cy, r, color) {
-    ctx.setFillColor(toColor(color));
-    ctx.fillEllipse(new Rect(cx - r, cy - r, r * 2, r * 2));
-}
-
-function fillPolygon(ctx, pts, color) {
-    if (!Array.isArray(pts) || pts.length === 0) return;
-    const p = new Path();
-    p.move(new Point(pts[0][0], pts[0][1]));
-    for (let i = 1; i < pts.length; i++) {
-        p.addLine(new Point(pts[i][0], pts[i][1]));
-    }
-    p.closeSubpath();
-    ctx.setFillColor(toColor(color));
-    ctx.addPath(p);
-    ctx.fillPath();
-}
-
-function drawPill(ctx, x, y, w, h, color) {
-    const r = Math.min(w, h) / 2;
-    const p = new Path();
-    p.addRoundedRect(new Rect(x, y, w, h), r, r);
-    ctx.setFillColor(toColor(color));
-    ctx.addPath(p);
-    ctx.fillPath();
-}
-
-// 平底双峰几何云（1 矩形 + 4 实心圆）
-function drawCloud(ctx, x, y, w, h, color) {
-    const yB = y + h;
-    const r1 = 0.25 * h;
-    const cx1 = x + r1;
-    const cy1 = yB - r1;
-
-    const r2 = 0.29 * h;
-    const cx2 = x + w - r2;
-    const cy2 = yB - r2;
-
-    const rh = 0.44 * h;
-    ctx.setFillColor(toColor(color));
-    ctx.fillRect(new Rect(cx1, yB - rh, cx2 - cx1, rh));
-
-    fillCircle(ctx, cx1, cy1, r1, color);
-    fillCircle(ctx, cx2, cy2, r2, color);
-    fillCircle(ctx, x + 0.32 * w, y + 0.60 * h, 0.28 * h, color);
-    fillCircle(ctx, x + 0.56 * w, y + 0.42 * h, 0.42 * h, color);
-}
-
-// 倾斜胶囊雨点（以中心点 (mx, my) 锚定；1 闭合四边形 + 2 端点圆）
-function drawCapsuleDropCentered(ctx, mx, my, len, thick, angleDeg, color) {
-    const d = Math.max(2, thick);
-    const r = d / 2;
-    const segLen = Math.max(0.5, len - d);
-    const rad = (angleDeg * Math.PI) / 180;
-    const ux = -Math.sin(rad);
-    const uy = Math.cos(rad);
-    const nx = -uy;
-    const ny = ux;
-
-    const halfSeg = segLen / 2;
-    const c1x = mx - ux * halfSeg;
-    const c1y = my - uy * halfSeg;
-    const c2x = mx + ux * halfSeg;
-    const c2y = my + uy * halfSeg;
-
-    fillPolygon(
-        ctx,
-        [
-            [c1x + nx * r, c1y + ny * r],
-            [c1x - nx * r, c1y - ny * r],
-            [c2x - nx * r, c2y - ny * r],
-            [c2x + nx * r, c2y + ny * r],
-        ],
-        color
-    );
-    fillCircle(ctx, c1x, c1y, r, color);
-    fillCircle(ctx, c2x, c2y, r, color);
-}
-
-// 贴底几何闪电 + 云底分离缺口（纯闭合多边形）
-function drawLightning(ctx, ox, oy, s, boltColor, cutoutColor) {
-    const mapPts = (normPts) => normPts.map(([u, v]) => [ox + u * s, oy + v * s]);
-
-    const cutoutPts = mapPts([
-        [0.455, 0.460],
-        [0.635, 0.460],
-        [0.575, 0.625],
-        [0.665, 0.625],
-        [0.430, 0.935],
-        [0.445, 0.745],
-        [0.355, 0.745],
-    ]);
-    fillPolygon(ctx, cutoutPts, cutoutColor);
-
-    const boltPts = mapPts([
-        [0.485, 0.490],
-        [0.595, 0.490],
-        [0.525, 0.655],
-        [0.620, 0.655],
-        [0.440, 0.905],
-        [0.485, 0.715],
-        [0.395, 0.715],
-    ]);
-    fillPolygon(ctx, boltPts, boltColor);
-}
-
-// 均匀线宽圆头卷尾风纹（水平胶囊 + 采样闭合圆弧带多边形 + 末端圆帽）
-function drawWindStream(ctx, x0, yBar, xJoin, thick, curlR, curlDir, sweepDeg, color, steps = 28) {
-    const r = thick / 2;
-
-    drawPill(ctx, x0, yBar - r, xJoin - x0 + r, thick, color);
-
-    const cx = xJoin;
-    const cy = yBar + curlDir * curlR;
-    const aStart = curlDir > 0 ? -Math.PI / 2 : Math.PI / 2;
-    const aEnd = aStart + curlDir * ((sweepDeg * Math.PI) / 180);
-    const rOut = curlR + r;
-    const rIn = Math.max(0.5, curlR - r);
-
-    const outerPts = [];
-    const innerPts = [];
-    for (let i = 0; i <= steps; i++) {
-        const a = aStart + (aEnd - aStart) * (i / steps);
-        const ca = Math.cos(a);
-        const sa = Math.sin(a);
-        outerPts.push([cx + rOut * ca, cy + rOut * sa]);
-        innerPts.push([cx + rIn * ca, cy + rIn * sa]);
-    }
-    fillPolygon(ctx, outerPts.concat(innerPts.reverse()), color);
-
-    const tx = cx + curlR * Math.cos(aEnd);
-    const ty = cy + curlR * Math.sin(aEnd);
-    fillCircle(ctx, tx, ty, r, color);
-}
-
-// 11 种天气矢量图标统一渲染器
-function drawWeatherIcon(ctx, type, w, h) {
-    const s = Math.min(w, h);
-    const ox = (w - s) / 2;
-    const oy = (h - s) / 2;
-    const px = (u) => ox + u * s;
-    const py = (v) => oy + v * s;
-
-    switch (type) {
-        case "clear": {
-            fillCircle(ctx, px(0.50), py(0.44), 0.32 * s, PALETTE.sunBoltSnow);
-            break;
-        }
-        case "partly_cloudy": {
-            fillCircle(ctx, px(0.56), py(0.43), 0.31 * s, PALETTE.sunBoltSnow);
-            const pad = 0.040;
-            drawPill(ctx, px(0.30 - pad), py(0.43 - pad), (0.35 + pad * 2) * s, (0.130 + pad * 2) * s, PALETTE.bg);
-            drawPill(ctx, px(0.11 - pad), py(0.525 - pad), (0.43 + pad * 2) * s, (0.130 + pad * 2) * s, PALETTE.bg);
-            drawPill(ctx, px(0.30), py(0.43), 0.35 * s, 0.130 * s, PALETTE.cloud);
-            drawPill(ctx, px(0.11), py(0.525), 0.43 * s, 0.130 * s, PALETTE.cloud);
-            break;
-        }
-        case "cloudy": {
-            drawCloud(ctx, px(0.12), py(0.17), 0.76 * s, 0.48 * s, PALETTE.cloud);
-            break;
-        }
-        case "overcast": {
-            drawCloud(ctx, px(0.28), py(0.09), 0.60 * s, 0.38 * s, PALETTE.cloudSecondary);
-            const pad = 0.028;
-            drawCloud(ctx, px(0.10 - pad), py(0.24 - pad), (0.72 + pad * 2) * s, (0.44 + pad * 2) * s, PALETTE.bg);
-            drawCloud(ctx, px(0.10), py(0.24), 0.72 * s, 0.44 * s, PALETTE.cloud);
-            break;
-        }
-        case "rain": {
-            drawCloud(ctx, px(0.14), py(0.12), 0.72 * s, 0.45 * s, PALETTE.cloud);
-            const len = 0.180 * s;
-            const thick = Math.max(2, 0.068 * s);
-            drawCapsuleDropCentered(ctx, px(0.350), py(0.715), len, thick, 20, PALETTE.rain);
-            drawCapsuleDropCentered(ctx, px(0.500), py(0.755), len, thick, 20, PALETTE.rain);
-            drawCapsuleDropCentered(ctx, px(0.680), py(0.715), len, thick, 20, PALETTE.rain);
-            break;
-        }
-        case "thunder": {
-            drawCloud(ctx, px(0.14), py(0.12), 0.72 * s, 0.45 * s, PALETTE.cloud);
-            drawLightning(ctx, ox, oy, s, PALETTE.sunBoltSnow, PALETTE.bg);
-            break;
-        }
-        case "sleet": {
-            drawCloud(ctx, px(0.14), py(0.12), 0.72 * s, 0.45 * s, PALETTE.cloud);
-            const len = 0.175 * s;
-            const thick = Math.max(2, 0.068 * s);
-            drawCapsuleDropCentered(ctx, px(0.335), py(0.725), len, thick, 20, PALETTE.rain);
-            drawCapsuleDropCentered(ctx, px(0.665), py(0.725), len, thick, 20, PALETTE.rain);
-            fillCircle(ctx, px(0.500), py(0.725), 0.050 * s, PALETTE.sunBoltSnow);
-            break;
-        }
-        case "snow": {
-            drawCloud(ctx, px(0.14), py(0.12), 0.72 * s, 0.45 * s, PALETTE.cloud);
-            fillCircle(ctx, px(0.330), py(0.700), 0.052 * s, PALETTE.sunBoltSnow);
-            fillCircle(ctx, px(0.500), py(0.780), 0.052 * s, PALETTE.sunBoltSnow);
-            fillCircle(ctx, px(0.670), py(0.700), 0.052 * s, PALETTE.sunBoltSnow);
-            break;
-        }
-        case "fog": {
-            drawCloud(ctx, px(0.14), py(0.09), 0.72 * s, 0.44 * s, PALETTE.cloud);
-            drawPill(ctx, px(0.16), py(0.60), 0.68 * s, 0.08 * s, PALETTE.cloudSecondary);
-            drawPill(ctx, px(0.24), py(0.74), 0.52 * s, 0.08 * s, PALETTE.cloudSecondary);
-            break;
-        }
-        case "haze": {
-            fillCircle(ctx, px(0.50), py(0.29), 0.19 * s, PALETTE.sunBoltSnow);
-            drawPill(ctx, px(0.11), py(0.38), 0.78 * s, 0.14 * s, PALETTE.bg);
-            drawPill(ctx, px(0.14), py(0.41), 0.72 * s, 0.08 * s, PALETTE.cloudSecondary);
-            drawPill(ctx, px(0.22), py(0.55), 0.60 * s, 0.08 * s, PALETTE.cloud);
-            drawPill(ctx, px(0.18), py(0.69), 0.52 * s, 0.08 * s, PALETTE.cloudSecondary);
-            break;
-        }
-        case "wind": {
-            const thick = 0.080 * s;
-            drawWindStream(ctx, px(0.12), py(0.326), px(0.67), thick, 0.095 * s, -1, 250, PALETTE.cloud);
-            drawPill(ctx, px(0.16), py(0.463 - 0.040), 0.70 * s, thick, PALETTE.cloud);
-            drawWindStream(ctx, px(0.14), py(0.600), px(0.61), thick, 0.087 * s, +1, 250, PALETTE.cloudSecondary);
-            break;
-        }
-        default: {
-            drawCloud(ctx, px(0.12), py(0.17), 0.76 * s, 0.48 * s, PALETTE.cloud);
-            break;
-        }
-    }
-}
-
-function makeWeatherIconImage(type, size) {
-    const dim = Math.max(8, Math.round(size));
-    const ctx = new DrawContext();
-    ctx.size = new Size(dim, dim);
-    ctx.opaque = false;
-    ctx.respectScreenScale = true;
-    drawWeatherIcon(ctx, type, dim, dim);
-    return ctx.getImage();
-}
-
-// ============================================================================
-// Section 7: 温度数字图、24h 胶囊时间轴与刻度标签绘制
-// ============================================================================
-
-function hexToRgb(hex) {
-    const s = String(hex).replace("#", "");
+function getRuntimeWidgetPadding() {
+    if (!RUNTIME_ENABLE_EXTRA_PADDING) return WIDGET_PADDING;
     return {
-        r: parseInt(s.slice(0, 2), 16),
-        g: parseInt(s.slice(2, 4), 16),
-        b: parseInt(s.slice(4, 6), 16),
+        top: WIDGET_PADDING.top + EXTRA_WIDGET_PADDING.top,
+        left: WIDGET_PADDING.left + EXTRA_WIDGET_PADDING.left,
+        bottom: WIDGET_PADDING.bottom + EXTRA_WIDGET_PADDING.bottom,
+        right: WIDGET_PADDING.right + EXTRA_WIDGET_PADDING.right,
     };
 }
 
-function toHex(n) {
-    return clamp(Math.round(n), 0, 255).toString(16).padStart(2, "0");
+// 判断是否为“缺少凭据/配置”的错误。
+function isCredentialConfigError(error) {
+    if (isFatalConfigError(error)) return true;
+    const message = String((error && error.message) || error || "");
+    return message.includes("缺少和风") || message.includes("请先在小组件参数中填写");
 }
 
-function blendHex(a, b, t) {
-    const ca = hexToRgb(a);
-    const cb = hexToRgb(b);
-    const k = clamp(t, 0, 1);
-    return `#${toHex(ca.r + (cb.r - ca.r) * k)}${toHex(ca.g + (cb.g - ca.g) * k)}${toHex(ca.b + (cb.b - ca.b) * k)}`;
-}
-
-function estimateTempTextWidth(text, fontSize) {
-    let units = 0;
-    for (const ch of String(text)) {
-        if (ch === "-") units += 0.30;
-        else if (ch === "1") units += 0.34;
-        else units += 0.44;
+// 缺少凭据时：Widget 展示跳转入口；App 手动运行直接打开注册页。
+async function presentCredentialSetup(error) {
+    const message = String((error && error.message) || "缺少和风凭据");
+    if (!config.runsInWidget) {
+        console.log(`[weather-widget-qweather] ${message}`);
+        const shouldOpen = await confirmOpenSignup(message);
+        if (shouldOpen) {
+            await Safari.open(QWEATHER_SIGNUP_URL);
+        }
+        return;
     }
-    return Math.ceil(fontSize * (units + 0.28));
+
+    const hintWidget = new ListWidget();
+    hintWidget.backgroundColor = THEME.bg;
+    hintWidget.setPadding(20, 18, 20, 18);
+    const title = hintWidget.addText("请先配置和风天气凭据");
+    title.textColor = THEME.textPrimary;
+    title.font = Font.boldSystemFont(16);
+    hintWidget.addSpacer(6);
+    const desc = hintWidget.addText("当前未填写密钥。点击前往和风开发文档注册，创建 API Host 与 API Token 后，在小组件参数填写：host,token（可选再加 ,true 开启额外 padding）。⚠️【注意】和风天气有免费调用额度，请留意剩余额度。");
+    desc.textColor = THEME.textSecondary;
+    desc.font = Font.mediumSystemFont(12);
+    desc.lineLimit = 3;
+    hintWidget.url = QWEATHER_SIGNUP_URL;
+    Script.setWidget(hintWidget);
 }
 
-function makeTempNumberImage(text, fontSize, scaleX = 0.84) {
-    const str = String(text);
-    const baseWidth = Math.max(8, estimateTempTextWidth(str, fontSize));
-    const height = Math.ceil(fontSize * 1.06);
+// App 手动运行场景：弹窗二次确认是否跳转注册页。
+async function confirmOpenSignup(message) {
+    const alert = new Alert();
+    alert.title = "未配置和风天气凭据";
+    alert.message = `${message}\n\n当前未填写密钥，需要先注册和风开发者账号，并创建 API Host 与 API Token。\n创建后请在小组件参数按「host,token」填写（可选再加 ,true 开启额外 padding）。\n⚠️【注意】和风天气有免费调用额度，请留意剩余额度。\n\n是否现在前往注册页面？`;
+    alert.addAction("去注册");
+    alert.addCancelAction("取消");
+    const idx = await alert.presentAlert();
+    return idx === 0;
+}
+
+// ===== 布局渲染 =====
+// 渲染顶部信息区（温度、地点、天气名、主图标）。
+function buildHeader(container, weather, largeMode, layout) {
+    const alignRow = container.addStack();
+    alignRow.layoutHorizontally();
+    alignRow.addSpacer();
+
+    const row = alignRow.addStack();
+    row.layoutHorizontally();
+    row.topAlignContent();
+    row.size = new Size(layout.renderedBarWidth, 0);
+
+    const left = row.addStack();
+    left.layoutHorizontally();
+    left.topAlignContent();
+
+    const tempFontSize = largeMode ? TUNE.header.tempFontLarge : TUNE.header.tempFontMedium;
+    const tempImage = makeTempNumberImage(String(weather.currentTemp), tempFontSize, largeMode);
+    const tempView = left.addImage(tempImage);
+    tempView.imageSize = tempImage.size;
+
+    left.addSpacer(TUNE.header.tempMetaSpacer);
+
+    const meta = left.addStack();
+    meta.layoutVertically();
+    meta.addSpacer(TUNE.header.metaTopSpacer);
+
+    const city = meta.addText(weather.location);
+    city.font = Font.mediumSystemFont(
+        largeMode ? TUNE.header.cityFontLarge : TUNE.header.cityFontMedium
+    );
+    city.textColor = THEME.textSecondary;
+
+    const cond = meta.addText(weather.conditionText);
+    cond.font = Font.mediumSystemFont(
+        largeMode ? TUNE.header.condFontLarge : TUNE.header.condFontMedium
+    );
+    cond.textColor = THEME.textPrimary;
+    cond.minimumScaleFactor = TUNE.header.condScale;
+    cond.lineLimit = 1;
+
+    if (IS_DEV_BRANCH) {
+        const debugDevice = meta.addText(getRuntimeDeviceLine());
+        debugDevice.font = Font.mediumSystemFont(
+            largeMode ? TUNE.header.cityFontLarge : TUNE.header.cityFontMedium
+        );
+        debugDevice.textColor = THEME.textSecondary;
+        debugDevice.lineLimit = 1;
+
+        const debugSize = meta.addText(getRuntimeSizeLine());
+        debugSize.font = Font.mediumSystemFont(
+            largeMode ? TUNE.header.cityFontLarge : TUNE.header.cityFontMedium
+        );
+        debugSize.textColor = THEME.textSecondary;
+        debugSize.lineLimit = 1;
+
+        const debugMacMode = meta.addText(getRuntimeMacModeLine());
+        debugMacMode.font = Font.mediumSystemFont(
+            largeMode ? TUNE.header.cityFontLarge : TUNE.header.cityFontMedium
+        );
+        debugMacMode.textColor = THEME.textSecondary;
+        debugMacMode.lineLimit = 1;
+    }
+
+    row.addSpacer();
+
+    const iconWrap = row.addStack();
+    iconWrap.layoutVertically();
+    iconWrap.addSpacer(TUNE.header.iconTopSpacer);
+    const icon = iconWrap.addImage(makeMainConditionIcon(weather.currentCondition, largeMode));
+    icon.imageSize = new Size(
+        largeMode ? TUNE.header.iconWLarge : TUNE.header.iconWMedium,
+        largeMode ? TUNE.header.iconHLarge : TUNE.header.iconHMedium
+    );
+    iconWrap.addSpacer();
+
+    alignRow.addSpacer();
+}
+
+// 以图片绘制温度数字，规避系统文本在大字号时的顶部裁切。
+// 并在绘制阶段做横向压缩，保证“只压宽不压高”。
+function makeTempNumberImage(text, fontSize, largeMode) {
+    const baseWidth = Math.ceil(
+        fontSize * (text.length * TUNE.header.tempImageWidthFactor + TUNE.header.tempImageWidthBaseChars)
+    );
+    const height = Math.ceil(fontSize + TUNE.header.tempImageTopInset - 14);
 
     const baseCtx = new DrawContext();
     baseCtx.size = new Size(baseWidth, height);
     baseCtx.opaque = false;
     baseCtx.respectScreenScale = true;
     baseCtx.setFont(new Font("DINCondensed-Bold", fontSize));
-    baseCtx.setTextColor(new Color(PALETTE.textPrimary));
-    baseCtx.drawText(str, new Point(Math.ceil(fontSize * 0.04), 2));
+    baseCtx.setTextColor(THEME.tempAccent);
+    baseCtx.drawText(String(text), new Point(0, TUNE.header.tempImageTopInset));
     const baseImage = baseCtx.getImage();
 
-    const outputWidth = Math.max(2, Math.round(baseWidth * scaleX));
+    const glyphScaleX = largeMode ? TUNE.header.tempGlyphScaleXLarge : TUNE.header.tempGlyphScaleXMedium;
+    const outputWidth = Math.max(2, Math.round(baseWidth * glyphScaleX));
     const outCtx = new DrawContext();
     outCtx.size = new Size(outputWidth, height);
     outCtx.opaque = false;
@@ -1673,594 +579,1148 @@ function makeTempNumberImage(text, fontSize, scaleX = 0.84) {
     return outCtx.getImage();
 }
 
-function isPrecipCondition(cond) {
-    return cond === "rain" || cond === "thunder" || cond === "sleet";
+// 将文本预渲染为图片，避免窄列布局下系统文本出现省略或裁切。
+function makeTextImage(text, font, color, options) {
+    const opts = options || {};
+    const str = String(text || "");
+    const minChars = Number.isFinite(opts.minChars) ? opts.minChars : 0;
+    const alignCenter = !!opts.alignCenter;
+    const widthFactor = Number.isFinite(opts.widthFactor) ? opts.widthFactor : 0.6;
+    const baseChars = Number.isFinite(opts.baseChars) ? opts.baseChars : 0.35;
+    const padX = Number.isFinite(opts.padX) ? opts.padX : 2;
+    const padTop = Number.isFinite(opts.padTop) ? opts.padTop : 1;
+    const padBottom = Number.isFinite(opts.padBottom) ? opts.padBottom : 2;
+    const fontSize = Number.isFinite(opts.fontSize) ? opts.fontSize : 12;
+    const scaleX = Number.isFinite(opts.scaleX) ? opts.scaleX : 1;
+    const charCount = Math.max(str.length, Math.max(0, Math.round(minChars)));
+
+    const baseWidth = Math.max(6, Math.ceil(fontSize * (charCount * widthFactor + baseChars)) + padX * 2);
+    const baseHeight = Math.max(6, Math.ceil(fontSize + padTop + padBottom));
+
+    const baseCtx = new DrawContext();
+    baseCtx.size = new Size(baseWidth, baseHeight);
+    baseCtx.opaque = false;
+    baseCtx.respectScreenScale = true;
+    baseCtx.setFont(font);
+    baseCtx.setTextColor(color);
+    if (alignCenter) {
+        baseCtx.setTextAlignedCenter();
+        baseCtx.drawTextInRect(
+            str,
+            new Rect(padX, padTop, Math.max(1, baseWidth - padX * 2), Math.max(1, baseHeight - padTop - padBottom))
+        );
+    } else {
+        baseCtx.drawText(str, new Point(padX, padTop));
+    }
+    const baseImage = baseCtx.getImage();
+
+    if (Math.abs(scaleX - 1) < 0.01) return baseImage;
+
+    const outWidth = Math.max(2, Math.round(baseWidth * scaleX));
+    const outCtx = new DrawContext();
+    outCtx.size = new Size(outWidth, baseHeight);
+    outCtx.opaque = false;
+    outCtx.respectScreenScale = true;
+    outCtx.drawImageInRect(baseImage, new Rect(0, 0, outWidth, baseHeight));
+    return outCtx.getImage();
 }
 
-function timelineSlotColor(cond, temp, minT, maxT, isDaylight) {
-    if (isPrecipCondition(cond)) {
-        return new Color(PALETTE.timelineRain);
-    }
-    const t = maxT === minT ? 0 : clamp((temp - minT) / (maxT - minT), 0, 1);
-    if (!isDaylight) {
-        return new Color(blendHex(PALETTE.timelineNightDark, PALETTE.timelineNightLight, Math.pow(t, 0.75)));
-    }
-    return new Color(blendHex(PALETTE.timelineDayDark, PALETTE.timelineDayLight, t));
-}
-
-function computeExtremeLabelPositions(temps, r, segW, barWidth) {
-    if (!Array.isArray(temps) || temps.length === 0) return [];
-    const maxT = Math.max(...temps);
-    const minT = Math.min(...temps);
-    const hiIdx = temps.indexOf(maxT);
-    const loIdx = temps.indexOf(minT);
-
-    const minX = r + 12;
-    const maxX = Math.max(minX, barWidth - r - 12);
-
-    if (maxT === minT) {
-        const rawX = r + (hiIdx + 0.5) * segW;
-        return [{ idx: hiIdx, temp: maxT, x: clamp(rawX, minX, maxX), isMax: true }];
-    }
-
-    const hiItem = { idx: hiIdx, temp: maxT, x: r + (hiIdx + 0.5) * segW, isMax: true };
-    const loItem = { idx: loIdx, temp: minT, x: r + (loIdx + 0.5) * segW, isMax: false };
-    const [left, right] = hiItem.x <= loItem.x ? [hiItem, loItem] : [loItem, hiItem];
-    const minGap = 24;
-
-    const gap = right.x - left.x;
-    if (gap < minGap) {
-        const push = (minGap - gap) / 2;
-        left.x -= push;
-        right.x += push;
-    }
-
-    left.x = clamp(left.x, minX, maxX);
-    right.x = clamp(right.x, minX, maxX);
-
-    // 若贴边钳位导致间距不足，将靠内侧的标签顺移补足 minGap
-    if (right.x - left.x < minGap && maxX - minX >= minGap) {
-        if (left.x === minX) {
-            right.x = Math.min(maxX, left.x + minGap);
-        } else if (right.x === maxX) {
-            left.x = Math.max(minX, right.x - minGap);
-        } else {
-            const mid = (left.x + right.x) / 2;
-            left.x = clamp(mid - minGap / 2, minX, maxX - minGap);
-            right.x = left.x + minGap;
-        }
-    }
-
-    return [hiItem, loItem];
-}
-
-function makeTimelineBar(width, height, hourlyConds, hourlyTemps, hourlyTimes, dailyList) {
-    const w = Math.max(40, Math.round(width));
-    const h = Math.max(12, Math.round(height));
-    const ctx = new DrawContext();
-    ctx.size = new Size(w, h);
-    ctx.opaque = false;
-    ctx.respectScreenScale = true;
-
-    const conds = Array.isArray(hourlyConds) && hourlyConds.length > 0 ? hourlyConds : ["cloudy"];
-    const n = conds.length;
-    const temps = Array.from({ length: n }, (_, i) => {
-        const val = Array.isArray(hourlyTemps) ? Number(hourlyTemps[i]) : NaN;
-        return Number.isFinite(val) ? Math.round(val) : 20;
-    });
-    const times = Array.isArray(hourlyTimes) ? hourlyTimes : [];
-
-    const r = h / 2;
-    const usableW = Math.max(1, w - r * 2);
-    const segW = usableW / n;
-    const minT = Math.min(...temps);
-    const maxT = Math.max(...temps);
-
-    const daylightFlags = Array.from({ length: n }, (_, i) => {
-        if (times[i]) return isDaylightSlot(times[i], dailyList);
-        const fallbackHour = (new Date().getHours() + i) % 24;
-        return fallbackHour >= 7 && fallbackHour < 19;
-    });
-
-    const colors = Array.from({ length: n }, (_, i) =>
-        timelineSlotColor(conds[i], temps[i], minT, maxT, daylightFlags[i])
+// 按容器宽高等比压缩图片尺寸，避免图片超出行盒子。
+function fitImageSize(size, maxWidth, maxHeight) {
+    const srcW = Math.max(1, Math.round(size.width));
+    const srcH = Math.max(1, Math.round(size.height));
+    const boundW = Math.max(1, Math.round(maxWidth));
+    const boundH = Math.max(1, Math.round(maxHeight));
+    const scale = Math.min(1, boundW / srcW, boundH / srcH);
+    return new Size(
+        Math.max(1, Math.round(srcW * scale)),
+        Math.max(1, Math.round(srcH * scale))
     );
-
-    // 先绘制无缝左右端帽，再绘制中间 n 段矩形，彻底避免底色断层与抗锯齿缝隙
-    fillCircle(ctx, r, r, r, colors[0]);
-    fillCircle(ctx, w - r, r, r, colors[n - 1]);
-
-    for (let i = 0; i < n; i++) {
-        ctx.setFillColor(colors[i]);
-        const drawW = i === n - 1 ? segW : segW + 0.6;
-        ctx.fillRect(new Rect(r + i * segW, 0, drawW, h));
-    }
-
-    const extremes = computeExtremeLabelPositions(temps, r, segW, w);
-    const fontSize = 20;
-    const textY = Math.max(0, (h - fontSize) / 2 + 1);
-    ctx.setFont(new Font("DINCondensed-Bold", fontSize));
-    ctx.setTextAlignedCenter();
-
-    for (const item of extremes) {
-        const isPrecip = isPrecipCondition(conds[item.idx]);
-        const isDay = daylightFlags[item.idx];
-        const textColor = !isPrecip && !isDay ? PALETTE.timelineNightText : PALETTE.textPrimary;
-        ctx.setTextColor(new Color(textColor));
-        ctx.drawTextInRect(String(item.temp), new Rect(item.x - 16, textY, 32, h));
-    }
-
-    return ctx.getImage();
 }
 
-function makeTimelineLabels(width, height, barHeight, hourlyLength, startHour) {
-    const w = Math.max(40, Math.round(width));
-    const h = Math.max(12, Math.round(height || 16));
-    const n = Math.max(1, Number(hourlyLength) || 24);
-    const baseHour = Number.isFinite(Number(startHour)) ? ((Number(startHour) % 24) + 24) % 24 : new Date().getHours();
+// 渲染中部温度条与底部时间标签。
+function buildTimeline(container, weather, largeMode, layout) {
+    const renderedBarWidth = layout.renderedBarWidth;
+    const barHeight = layout.barHeight;
+    const barRenderHeight = barHeight / 2;
 
-    const ctx = new DrawContext();
-    ctx.size = new Size(w, h);
-    ctx.opaque = false;
-    ctx.respectScreenScale = true;
-    ctx.setTextColor(new Color(PALETTE.textSecondary));
-    ctx.setTextAlignedCenter();
-    ctx.setFont(Font.mediumSystemFont(10));
+    const barAlign = container.addStack();
+    barAlign.layoutHorizontally();
+    barAlign.addSpacer();
 
-    const r = barHeight / 2;
-    const usableW = Math.max(1, w - r * 2);
-    const segW = usableW / n;
-    const offsets = [0, 3, 6, 9, 12, 15, 18, 21].filter((o) => o < n);
-
-    for (const offset of offsets) {
-        const x = r + (offset + 0.5) * segW;
-        const label = offset === 0 ? "现在" : String((baseHour + offset) % 24);
-        ctx.drawTextInRect(label, new Rect(x - 18, 1, 36, h));
-    }
-
-    return ctx.getImage();
-}
-
-// ============================================================================
-// Section 8: Widget 组装（Small / Medium / Large / Setup 卡片）与入口 main()
-// ============================================================================
-
-function addLocationAndConditionText(parent, weather, layout) {
-    const city = parent.addText(String(weather.location || ""));
-    city.font = Font.mediumSystemFont(layout.cityFontSize);
-    city.textColor = new Color(PALETTE.textSecondary);
-    city.lineLimit = 1;
-
-    const cond = parent.addText(String(weather.conditionText || ""));
-    cond.font = Font.mediumSystemFont(layout.condFontSize);
-    cond.textColor = new Color(PALETTE.textPrimary);
-    cond.minimumScaleFactor = 0.75;
-    cond.lineLimit = 1;
-}
-
-function buildHeader(container, weather, layout) {
-    const row = container.addStack();
-    row.layoutHorizontally();
-    row.centerAlignContent();
-    row.size = new Size(layout.contentWidth, 0);
-
-    const left = row.addStack();
-    left.layoutHorizontally();
-    left.topAlignContent();
-
-    const tempImg = makeTempNumberImage(String(weather.currentTemp), layout.tempFontSize, layout.tempScaleX);
-    const tempView = left.addImage(tempImg);
-    tempView.imageSize = tempImg.size;
-
-    left.addSpacer(4);
-
-    const meta = left.addStack();
-    meta.layoutVertically();
-    meta.addSpacer(2);
-    addLocationAndConditionText(meta, weather, layout);
-
-    row.addSpacer();
-
-    const iconImg = makeWeatherIconImage(weather.currentCondition, layout.mainIconSize);
-    const iconView = row.addImage(iconImg);
-    iconView.imageSize = new Size(layout.mainIconSize, layout.mainIconSize);
-}
-
-function buildTimeline(container, weather, layout) {
-    const barImg = makeTimelineBar(
-        layout.barWidth,
-        layout.barHeight,
-        weather.hourly,
-        weather.hourlyTemps,
-        weather.hourlyTimes,
-        weather.daily
+    const barRow = barAlign.addStack();
+    barRow.size = new Size(renderedBarWidth, 0);
+    barRow.layoutHorizontally();
+    const bar = barRow.addImage(
+        makeTimelineBar(renderedBarWidth, barRenderHeight, weather.hourly, weather.hourlyTemps)
     );
-    const barView = container.addImage(barImg);
-    barView.imageSize = new Size(layout.barWidth, layout.barHeight);
+    bar.imageSize = new Size(renderedBarWidth, barRenderHeight);
+    barAlign.addSpacer();
 
-    container.addSpacer(3);
+    container.addSpacer(TUNE.timeline.labelsTopSpacer);
 
-    const labelsImg = makeTimelineLabels(
-        layout.barWidth,
-        layout.labelsHeight,
-        layout.barHeight,
-        Array.isArray(weather.hourly) ? weather.hourly.length : 24,
-        weather.startHour
+    const labelsAlign = container.addStack();
+    labelsAlign.layoutHorizontally();
+    labelsAlign.addSpacer();
+
+    const labelsRow = labelsAlign.addStack();
+    labelsRow.size = new Size(renderedBarWidth, 0);
+    labelsRow.layoutHorizontally();
+    const labelsImg = labelsRow.addImage(
+        makeTimelineLabels(renderedBarWidth, weather.hourly.length, barRenderHeight, largeMode)
     );
-    const labelsView = container.addImage(labelsImg);
-    labelsView.imageSize = new Size(layout.barWidth, layout.labelsHeight);
+    labelsImg.imageSize = new Size(renderedBarWidth, TUNE.timeline.labelsImageHeight);
+    labelsAlign.addSpacer();
 }
 
+// 计算当前组件布局尺寸（长条宽高、绘制倍率）。
+function getLayoutMetrics(largeMode) {
+    const contentWidth = getWidgetContentWidth(largeMode);
+    const renderedBarWidth = Math.round(
+        clamp(contentWidth - TARGET_OUTER_SIDE_MARGIN * 2, 220, contentWidth)
+    );
+    return {
+        renderedBarWidth,
+        barWidth: renderedBarWidth * 2,
+        barHeight: largeMode ? TUNE.timeline.baseHeightLarge : TUNE.timeline.baseHeightMedium,
+    };
+}
+
+// 计算当前机型下 widget 的可用内容宽度。
+function getWidgetContentWidth(largeMode) {
+    const widgetWidth = getWidgetWidthByDevice(largeMode);
+    const runtimePadding = getRuntimeWidgetPadding();
+    if (widgetWidth > 0) {
+        return widgetWidth - runtimePadding.left - runtimePadding.right;
+    }
+    return getAdaptiveTimelineWidthFallback(largeMode);
+}
+
+// 根据设备分辨率映射出 Medium/Large 组件宽度。
+function getWidgetWidthByDevice(largeMode) {
+    const screen = Device.screenSize();
+    const w = Math.min(screen.width, screen.height);
+    const h = Math.max(screen.width, screen.height);
+    const key = `${w}x${h}`;
+    const entry = IOS_WIDGET_SIZE_MAP[key];
+    if (!entry) return 0;
+    return largeMode ? entry.large : entry.medium;
+}
+
+// 映射缺失时的兜底宽度估算。
+function getAdaptiveTimelineWidthFallback(largeMode) {
+    const screen = Device.screenSize();
+    const runtimePadding = getRuntimeWidgetPadding();
+    const shortEdge = Math.min(screen.width, screen.height);
+    // 通用兜底公式（未知机型）：
+    // - 手机：medium≈0.86*短边, large≈0.901*短边
+    // - 平板/桌面：medium≈0.35*短边, large≈0.372*短边
+    const isPadLike = shortEdge >= 700;
+    const ratio = isPadLike
+        ? (largeMode ? 0.372 : 0.35)
+        : (largeMode ? 0.901 : 0.86);
+    const widgetWidth = Math.round(shortEdge * ratio);
+    return Math.max(220, widgetWidth - runtimePadding.left - runtimePadding.right);
+}
+
+// 渲染 large 组件底部 8 日预报区。
 function buildDaily(container, weather, layout) {
-    const dailyList = Array.isArray(weather.daily) ? weather.daily.slice(0, 8) : [];
-    const dayCount = dailyList.length;
-    if (dayCount === 0) return;
+    const source = Array.isArray(weather.daily) ? weather.daily.slice(0, 8) : [];
+    if (source.length === 0) return;
+    const contentWidth = Math.max(1, layout.renderedBarWidth);
 
-    const colWidth = layout.dailyColWidth(dayCount);
-    const row = container.addStack();
+    const align = container.addStack();
+    align.layoutHorizontally();
+    align.addSpacer();
+
+    const row = align.addStack();
     row.layoutHorizontally();
     row.spacing = 0;
-    row.size = new Size(colWidth * dayCount, 0);
+    row.size = new Size(layout.renderedBarWidth, 0);
 
-    for (let i = 0; i < dayCount; i++) {
-        const item = dailyList[i];
+    const count = source.length;
+    const designColWidth = contentWidth / 8;
+    let colWidth = Math.round(designColWidth);
+    if (colWidth * count > contentWidth) {
+        colWidth = Math.floor(contentWidth / count);
+    }
+
+    const colWidths = Array.from({ length: count }, () => colWidth);
+    const usedByCols = colWidth * count;
+    const gapCount = Math.max(0, count - 1);
+    const remain = Math.max(0, contentWidth - usedByCols);
+    const gapBase = gapCount > 0 ? Math.floor(remain / gapCount) : 0;
+    let gapRemainder = gapCount > 0 ? remain - gapBase * gapCount : 0;
+    const gapWidths = Array.from({ length: gapCount }, () => {
+        const add = gapRemainder > 0 ? 1 : 0;
+        gapRemainder = Math.max(0, gapRemainder - 1);
+        return gapBase + add;
+    });
+
+    const scale = clamp(Math.min(...colWidths) / designColWidth, 0.72, 1.18);
+    const dayFont = Math.round(TUNE.daily.dayFontBase * scale);
+    const hiFont = Math.round(TUNE.daily.hiFontBase * scale * 1.12);
+    const lowFont = Math.round(TUNE.daily.lowFontBase * scale);
+    const iconW = Math.round(TUNE.daily.iconWBase * scale);
+    const iconH = Math.round(TUNE.daily.iconHBase * scale);
+    const colHeight = Math.round(130 * scale);
+    const topGap = Math.max(1, Math.round(2 * scale));
+    const rowW = Math.max(1, colWidth);
+    const dayRowH = Math.max(16, Math.round(22 * scale));
+    const iconRowH = Math.max(iconH, Math.round(26 * scale));
+    const hiRowH = Math.max(20, Math.round(38 * scale));
+    const lowRowH = Math.max(18, Math.round(34 * scale));
+
+    for (let i = 0; i < count; i++) {
+        const item = source[i];
         const col = row.addStack();
         col.layoutVertically();
-        col.centerAlignContent();
-        col.size = new Size(colWidth, 0);
+        col.size = new Size(colWidths[i], colHeight);
+        col.topAlignContent();
 
-        const day = col.addText(String(item.day || ""));
-        day.font = Font.mediumSystemFont(11);
-        day.textColor = new Color(PALETTE.textPrimary);
-        day.lineLimit = 1;
+        const inner = col.addStack();
+        inner.layoutVertically();
+        inner.size = new Size(colWidths[i], colHeight);
+        inner.centerAlignContent();
 
-        col.addSpacer(4);
+        const dayRow = inner.addStack();
+        dayRow.layoutHorizontally();
+        dayRow.size = new Size(rowW, dayRowH);
+        dayRow.addSpacer();
+        const dayImage = makeTextImage(
+            item.day,
+            Font.mediumSystemFont(dayFont),
+            THEME.textPrimary,
+            { fontSize: dayFont, widthFactor: 0.98, baseChars: 0.18, padX: 1, padTop: 0, padBottom: 2 }
+        );
+        const dayView = dayRow.addImage(dayImage);
+        dayView.imageSize = fitImageSize(dayImage.size, rowW, dayRowH);
+        dayRow.addSpacer();
 
-        const iconImg = makeWeatherIconImage(item.cond, layout.dailyIconSize);
-        const iconView = col.addImage(iconImg);
-        iconView.imageSize = new Size(layout.dailyIconSize, layout.dailyIconSize);
+        inner.addSpacer(topGap);
+        const iconRow = inner.addStack();
+        iconRow.layoutHorizontally();
+        iconRow.size = new Size(rowW, iconRowH);
+        iconRow.addSpacer();
+        const icon = iconRow.addImage(makeDailyConditionIcon(item.cond, iconW, iconH));
+        icon.imageSize = new Size(iconW, iconH);
+        iconRow.addSpacer();
 
-        col.addSpacer(4);
+        inner.addSpacer(topGap);
+        const hiRow = inner.addStack();
+        hiRow.layoutHorizontally();
+        hiRow.size = new Size(rowW, hiRowH);
+        hiRow.addSpacer();
+        const hiImage = makeTextImage(
+            String(item.high),
+            new Font("DINCondensed-Bold", hiFont),
+            THEME.textPrimary,
+            {
+                fontSize: hiFont,
+                widthFactor: 0.44,
+                baseChars: 0.22,
+                minChars: 0,
+                alignCenter: true,
+                padX: 2,
+                padTop: 0,
+                padBottom: 4,
+                scaleX: 0.92,
+            }
+        );
+        const hiView = hiRow.addImage(hiImage);
+        hiView.imageSize = fitImageSize(hiImage.size, rowW, hiRowH);
+        hiRow.addSpacer();
 
-        const hi = col.addText(String(item.high));
-        hi.font = new Font("DINCondensed-Bold", 26);
-        hi.textColor = new Color(PALETTE.textPrimary);
-        hi.minimumScaleFactor = 0.75;
-        hi.lineLimit = 1;
+        const lowRow = inner.addStack();
+        lowRow.layoutHorizontally();
+        lowRow.size = new Size(rowW, lowRowH);
+        lowRow.addSpacer();
+        const lowImage = makeTextImage(
+            String(item.low),
+            new Font("DINCondensed-Bold", lowFont),
+            THEME.textSecondary,
+            {
+                fontSize: lowFont,
+                widthFactor: 0.54,
+                baseChars: 0.22,
+                minChars: 0,
+                alignCenter: true,
+                padX: 2,
+                padTop: 0,
+                padBottom: 4,
+                scaleX: 0.94,
+            }
+        );
+        const lowView = lowRow.addImage(lowImage);
+        lowView.imageSize = fitImageSize(lowImage.size, rowW, lowRowH);
+        lowRow.addSpacer();
 
-        const lo = col.addText(String(item.low));
-        lo.font = new Font("DINCondensed-Bold", 22);
-        lo.textColor = new Color(PALETTE.textSecondary);
-        lo.minimumScaleFactor = 0.75;
-        lo.lineLimit = 1;
-    }
-}
-
-function buildSmallWidget(widget, weather, layout) {
-    applyWidgetBackground(widget, layout);
-    widget.setPadding(layout.padding.top, layout.padding.left, layout.padding.bottom, layout.padding.right);
-
-    const root = widget.addStack();
-    root.layoutVertically();
-
-    const topRow = root.addStack();
-    topRow.layoutHorizontally();
-    topRow.centerAlignContent();
-
-    const meta = topRow.addStack();
-    meta.layoutVertically();
-    addLocationAndConditionText(meta, weather, layout);
-
-    topRow.addSpacer();
-
-    const iconImg = makeWeatherIconImage(weather.currentCondition, layout.mainIconSize);
-    const iconView = topRow.addImage(iconImg);
-    iconView.imageSize = new Size(layout.mainIconSize, layout.mainIconSize);
-
-    root.addSpacer();
-
-    const bottomRow = root.addStack();
-    bottomRow.layoutHorizontally();
-    bottomRow.bottomAlignContent();
-
-    const tempImg = makeTempNumberImage(String(weather.currentTemp), layout.tempFontSize, layout.tempScaleX);
-    const tempView = bottomRow.addImage(tempImg);
-    tempView.imageSize = tempImg.size;
-
-    bottomRow.addSpacer();
-
-    const range = bottomRow.addText(`${weather.high}° / ${weather.low}°`);
-    range.font = Font.mediumSystemFont(12);
-    range.textColor = new Color(PALETTE.textSecondary);
-    range.minimumScaleFactor = 0.75;
-    range.lineLimit = 1;
-
-    return widget;
-}
-
-function buildMediumOrLargeWidget(widget, weather, layout) {
-    applyWidgetBackground(widget, layout);
-    widget.setPadding(layout.padding.top, layout.padding.left, layout.padding.bottom, layout.padding.right);
-
-    const root = widget.addStack();
-    root.layoutVertically();
-
-    buildHeader(root, weather, layout);
-    root.addSpacer(layout.family === "large" ? 14 : 8);
-    buildTimeline(root, weather, layout);
-
-    if (layout.family === "large") {
-        root.addSpacer(14);
-        buildDaily(root, weather, layout);
+        if (i < count - 1 && gapWidths[i] > 0) {
+            row.addSpacer(gapWidths[i]);
+        }
     }
 
-    return widget;
+    align.addSpacer();
 }
 
-function buildSetupWidget(widget, layout, reasonText, status = "setup") {
-    const isError = status === "error";
-    applyWidgetBackground(widget, layout);
-    widget.setPadding(layout.padding.top, layout.padding.left, layout.padding.bottom, layout.padding.right);
+// 绘制 24 小时温度条（分段颜色 + 极值温度数字）。
+function makeTimelineBar(width, height, hourly, hourlyTemps) {
+    const ctx = new DrawContext();
+    ctx.size = new Size(width, height);
+    ctx.opaque = false;
+    ctx.respectScreenScale = true;
 
-    const root = widget.addStack();
-    root.layoutVertically();
+    const bg = new Path();
+    bg.addRoundedRect(new Rect(0, 0, width, height), height / 2, height / 2);
+    ctx.setFillColor(THEME.timelineBase);
+    ctx.addPath(bg);
+    ctx.fillPath();
 
-    const title = root.addText(isError ? "天气加载失败" : "需要配置和风天气 Key");
-    title.font = Font.boldSystemFont(layout.family === "small" ? 13 : 16);
-    title.textColor = new Color(PALETTE.textPrimary);
-
-    root.addSpacer(6);
-
-    const defaultDetail = isError
-        ? "无法获取天气数据，请稍后重试。"
-        : "长按小组件编辑 Parameter 填入 API_KEY 或 API_KEY|API_HOST，或在 Scriptable 内直接运行此脚本完成配置。";
-    const detail = root.addText(reasonText || defaultDetail);
-    detail.font = Font.mediumSystemFont(layout.family === "small" ? 10 : 12);
-    detail.textColor = new Color(PALETTE.textPrimary);
-    detail.minimumScaleFactor = 0.75;
-
-    root.addSpacer();
-
-    const hint = root.addText(
-        isError ? "请检查网络、Key 额度或 API Host 配置" : "支持和风天气 v7 免费 / 专属 API Host"
+    const temps = normalizeHourlyTemps(hourlyTemps, hourly.length);
+    const capInset = height / 2;
+    const usableWidth = width - capInset * 2;
+    const sectionWidth = usableWidth / hourly.length;
+    const minTemp = Math.min(...temps);
+    const maxTemp = Math.max(...temps);
+    const hiIndex = findExtremeIndex(temps, "max");
+    const loIndex = findExtremeIndex(temps, "min");
+    const nowHour = new Date().getHours();
+    const firstColor = timelineColor(hourly[0], temps[0], minTemp, maxTemp, nowHour % 24);
+    const lastHour = (nowHour + hourly.length - 1) % 24;
+    const lastColor = timelineColor(
+        hourly[hourly.length - 1],
+        temps[hourly.length - 1],
+        minTemp,
+        maxTemp,
+        lastHour
     );
-    hint.font = Font.mediumSystemFont(10);
-    hint.textColor = new Color(PALETTE.textSecondary);
 
-    return widget;
+    // 先绘制两端颜色端帽，再由中间分段覆盖内侧，避免视觉上变成完整圆。
+    fillEllipse(ctx, firstColor, 0, 0, height, height);
+    fillEllipse(ctx, lastColor, width - height, 0, height, height);
+
+    for (let i = 0; i < hourly.length; i++) {
+        const x = capInset + i * sectionWidth;
+        const w = sectionWidth + 1;
+        const cond = hourly[i];
+        const hour = (nowHour + i) % 24;
+        const color = timelineColor(cond, temps[i], minTemp, maxTemp, hour);
+        const path = new Path();
+        path.addRect(new Rect(x, 0, w, height));
+        ctx.setFillColor(color);
+        ctx.addPath(path);
+        ctx.fillPath();
+    }
+
+    const hi = String(temps[hiIndex]);
+    const lo = String(temps[loIndex]);
+    // 条形图改为按最终尺寸绘制后，字号也按同倍率缩放，保持与旧版接近的视觉大小。
+    const numberFontSize = Math.max(12, Math.round(TUNE.timeline.numberFont * 0.5));
+    const numberY =
+        (height - numberFontSize * TUNE.timeline.numberYFactor) / 2 +
+        TUNE.timeline.numberYOffset;
+    const hiX = capInset + (hiIndex + 0.5) * sectionWidth - sectionWidth * TUNE.timeline.numberXOffsetFactor;
+    const loX = capInset + (loIndex + 0.5) * sectionWidth - sectionWidth * TUNE.timeline.numberXOffsetFactor;
+    const hiHour = (nowHour + hiIndex) % 24;
+    const loHour = (nowHour + loIndex) % 24;
+    const hiColor = isNightHour(hiHour) ? THEME.timelineNightText : THEME.textPrimary;
+    const loColor = isNightHour(loHour) ? THEME.timelineNightText : THEME.textPrimary;
+    ctx.setFont(new Font("DINCondensed-Bold", numberFontSize));
+    ctx.setTextColor(hiColor);
+    ctx.drawText(hi, new Point(hiX, numberY));
+    ctx.setTextColor(loColor);
+    ctx.drawText(lo, new Point(loX, numberY));
+
+    return ctx.getImage();
 }
 
-function buildFatalFallbackWidget(err) {
-    const fallback = new ListWidget();
-    fallback.backgroundColor = new Color(PALETTE.bg);
-    fallback.setPadding(14, 14, 14, 14);
+// 绘制温度条下方时间标签（动态小时）。
+function makeTimelineLabels(width, totalSections, barHeight, largeMode) {
+    const ctx = new DrawContext();
+    const height = TUNE.timeline.labelsImageHeight;
+    ctx.size = new Size(width, height);
+    ctx.opaque = false;
+    ctx.respectScreenScale = true;
+    ctx.setTextColor(THEME.textSecondary);
+    ctx.setTextAlignedCenter();
+    const labelFontBase = largeMode ? TUNE.timeline.labelsFontLarge : TUNE.timeline.labelsFontMedium;
+    // 历史版本曾以 2x 画布后缩小显示，当前改为 1:1 绘制后需要把字号按视觉比例缩回。
+    const labelFontSize = Math.max(8, Math.round(labelFontBase * 0.47));
+    ctx.setFont(Font.mediumSystemFont(labelFontSize));
 
-    const title = fallback.addText("天气加载失败");
-    title.font = Font.boldSystemFont(15);
-    title.textColor = new Color(PALETTE.textPrimary);
+    const nowHour = new Date().getHours();
+    const capInset = barHeight / 2;
+    const usableWidth = width - capInset * 2;
+    const marks = TUNE.timeline.labelsMarks; // "现在" + 7 个数字 = 8 个时间标签
+    const slotCount = marks.length + 1;
+    const step = usableWidth / (slotCount - 1);
 
-    fallback.addSpacer(6);
+    for (let i = 0; i < slotCount; i++) {
+        let label = "";
+        let x = 0;
+        if (i === 0) {
+            label = "现在";
+            x = capInset;
+        } else {
+            const offset = marks[i - 1];
+            label = String((nowHour + offset) % 24);
+            x = capInset + step * i;
+        }
+        const rectWidth = TUNE.timeline.labelsRectWidth;
+        ctx.drawTextInRect(label, new Rect(x - rectWidth / 2, 0, rectWidth, height));
+    }
 
-    const detail = fallback.addText(err ? String(err.message || err) : "发生未知错误，请稍后重试。");
-    detail.font = Font.mediumSystemFont(11);
-    detail.textColor = new Color(PALETTE.textPrimary);
-    detail.minimumScaleFactor = 0.75;
-
-    return fallback;
+    return ctx.getImage();
 }
 
-async function main() {
-    const family = (typeof config !== "undefined" && config.widgetFamily) || "medium";
-    const runsInWidget = typeof config !== "undefined" ? Boolean(config.runsInWidget) : false;
-    const rawParam = typeof args !== "undefined" ? args.widgetParameter : "";
+// ===== 图标绘制 =====
+// 生成右上主天气图标。
+function makeMainConditionIcon(condition, largeMode) {
+    const width = largeMode ? TUNE.header.iconWLarge : TUNE.header.iconWMedium;
+    return makeWeatherIcon(condition, width, "main");
+}
+
+// 生成 daily 区域小天气图标。
+function makeDailyConditionIcon(condition, targetW, targetH) {
+    // 先在“最终展示比例”的安全画布里合成，再缩放显示，避免顶端被裁切。
+    const outW = Math.max(2, Math.round(targetW * 2));
+    const outH = Math.max(2, Math.round(targetH * 2));
+    const padTop = Math.max(0, Math.round(TUNE.daily.iconPadTop * 2));
+    const padBottom = Math.max(0, Math.round(TUNE.daily.iconPadBottom * 2));
+    const padSide = 2;
+    const availW = Math.max(1, outW - padSide * 2);
+    const availH = Math.max(1, outH - padTop - padBottom);
+
+    const base = makeWeatherIcon(condition, 42 * 2, "main");
+    const src = base.size;
+    const fit = Math.min(availW / src.width, availH / src.height);
+    const drawW = Math.max(1, Math.round(src.width * fit));
+    const drawH = Math.max(1, Math.round(src.height * fit));
+    const drawX = Math.round((outW - drawW) / 2);
+    const drawY = Math.round(padTop + (availH - drawH) / 2);
+
+    const ctx = new DrawContext();
+    ctx.size = new Size(outW, outH);
+    ctx.opaque = false;
+    ctx.respectScreenScale = true;
+    ctx.drawImageInRect(base, new Rect(drawX, drawY, drawW, drawH));
+    return ctx.getImage();
+}
+
+// 给图标增加上下留白，避免 daily 区域显示时被裁切（尤其雨滴）。
+function addImageVerticalPadding(image, top, bottom) {
+    const padTop = Math.max(0, Math.round(top));
+    const padBottom = Math.max(0, Math.round(bottom));
+    if (padTop === 0 && padBottom === 0) return image;
+
+    const src = image.size;
+    const ctx = new DrawContext();
+    ctx.size = new Size(src.width, src.height + padTop + padBottom);
+    ctx.opaque = false;
+    ctx.respectScreenScale = true;
+    ctx.drawImageAtPoint(image, new Point(0, padTop));
+    return ctx.getImage();
+}
+
+// 根据天气类型分发到具体图标绘制函数。
+function makeWeatherIcon(condition, width, mode) {
+    if (condition === "rain" || condition === "thunder") return makeRainIcon(width, mode);
+    if (condition === "clear") return makeSunIcon(width, mode);
+    if (condition === "partly_cloudy") return makePartlyCloudyIcon(width, mode);
+    return makeCloudIcon(width, mode);
+}
+
+// 绘制云朵图标（统一几何云形）。
+function makeCloudIcon(width, mode) {
+    const ratio = mode === "daily" ? TUNE.icons.cloud.dailyRatio : TUNE.icons.cloud.mainRatio;
+    const height = Math.round(width * ratio);
+    const ctx = new DrawContext();
+    ctx.size = new Size(width, height);
+    ctx.opaque = false;
+    ctx.respectScreenScale = true;
+
+    const body = THEME.iconCloud;
+    const scale = mode === "daily" ? TUNE.icons.cloud.dailyScale : 1;
+    const cloudW = width * TUNE.icons.cloud.widthRatio * scale;
+    const cloudH = height * TUNE.icons.cloud.heightRatio * scale;
+    const x = (width - cloudW) / 2;
+    const y = height * TUNE.icons.cloud.topOffsetRatio;
+
+    // 严格几何云：只画一层，避免阴影偏移导致轮廓不规则。
+    drawCloudSilhouette(ctx, x, y, cloudW, cloudH, body);
+
+    return ctx.getImage();
+}
+
+// 绘制雨天图标（云 + 三条倾斜雨滴）。
+function makeRainIcon(width, mode) {
+    const height = Math.round(width * TUNE.icons.rain.ratio);
+    const ctx = new DrawContext();
+    ctx.size = new Size(width, height);
+    ctx.opaque = false;
+    ctx.respectScreenScale = true;
+
+    const cloud = makeCloudIcon(width, mode);
+    ctx.drawImageAtPoint(cloud, new Point(0, 0));
+
+    const dropColor = new Color(TUNE.icons.rain.color);
+    const cloudIconHeight = Math.round(
+        width * (mode === "daily" ? TUNE.icons.cloud.dailyRatio : TUNE.icons.cloud.mainRatio)
+    );
+    const cloudBottom = cloudIconHeight * 0.84;
+    const baseGap = mode === "daily" ? TUNE.icons.rain.baseGapDaily : TUNE.icons.rain.baseGapMain;
+    const middleGap = baseGap * TUNE.icons.rain.middleGapTimes;
+    const len = mode === "daily" ? height * TUNE.icons.rain.lenDailyRatio : height * TUNE.icons.rain.lenMainRatio;
+    const thick = Math.max(
+        TUNE.icons.rain.thickMin,
+        Math.round(width * (mode === "daily" ? TUNE.icons.rain.thickDailyRatio : TUNE.icons.rain.thickMainRatio))
+    );
+    const angle = TUNE.icons.rain.angleDeg;
+    const centerX = width * TUNE.icons.rain.centerXRatio;
+    const sideOffset = width * TUNE.icons.rain.sideOffsetRatio + TUNE.icons.rain.sideOffsetAdd;
+    const xs = [centerX - sideOffset, centerX, centerX + sideOffset];
+    const ys = [cloudBottom + baseGap, cloudBottom + middleGap, cloudBottom + baseGap];
+
+    for (let i = 0; i < 3; i++) {
+        drawTiltedDrop(ctx, xs[i], ys[i], len, thick, angle, dropColor);
+    }
+
+    return ctx.getImage();
+}
+
+// 绘制晴天图标。
+function makeSunIcon(width, mode) {
+    const size = mode === "daily"
+        ? Math.round(width * TUNE.icons.sun.dailyRatio)
+        : Math.round(width * TUNE.icons.sun.mainRatio);
+    const ctx = new DrawContext();
+    ctx.size = new Size(width, size);
+    ctx.opaque = false;
+    ctx.respectScreenScale = true;
+
+    const p = new Path();
+    const d = Math.min(width, size) * TUNE.icons.sun.diskRatio;
+    p.addEllipse(new Rect((width - d) / 2, (size - d) / 2, d, d));
+    ctx.setFillColor(THEME.iconSun);
+    ctx.addPath(p);
+    ctx.fillPath();
+    return ctx.getImage();
+}
+
+// 绘制多云图标（太阳 + 云）。
+function makePartlyCloudyIcon(width, mode) {
+    const height = Math.round(width * TUNE.icons.partly.ratio);
+    const ctx = new DrawContext();
+    ctx.size = new Size(width, height);
+    ctx.opaque = false;
+    ctx.respectScreenScale = true;
+
+    const sunD = mode === "daily" ? width * TUNE.icons.partly.sunDailyRatio : width * TUNE.icons.partly.sunMainRatio;
+    const sunPath = new Path();
+    sunPath.addEllipse(
+        new Rect(width * TUNE.icons.partly.sunXRatio, height * TUNE.icons.partly.sunYRatio, sunD, sunD)
+    );
+    ctx.setFillColor(THEME.iconSun);
+    ctx.addPath(sunPath);
+    ctx.fillPath();
+
+    const cloud = makeCloudIcon(width, mode);
+    ctx.drawImageAtPoint(cloud, new Point(0, height * TUNE.icons.partly.cloudYOffsetRatio));
+    return ctx.getImage();
+}
+
+// 按“1 矩形 + 4 圆”几何规则绘制云轮廓。
+function drawCloudSilhouette(ctx, x, y, w, h, color) {
+    // 严格按“1 矩形 + 4 正圆”绘制：
+    // 左下圆、左上圆、中上圆、右下圆；其中左右下圆与矩形上下边相切。
+    const rectX = x + w * TUNE.icons.cloud.rectXRatio;
+    const rectY = y + h * TUNE.icons.cloud.rectYRatio;
+    const rectW = w * TUNE.icons.cloud.rectWRatio;
+    const rectH = h * TUNE.icons.cloud.rectHRatio;
+
+    ctx.setFillColor(color);
+
+    const base = new Path();
+    base.addRect(new Rect(Math.round(rectX), Math.round(rectY), Math.round(rectW), Math.round(rectH)));
+    ctx.addPath(base);
+    ctx.fillPath();
+
+    // 规则：底部两圆与矩形底边保持相切；右侧圆更大（大于左上圆，小于顶部圆）。
+    const leftBottomD = rectH * TUNE.icons.cloud.leftBottomFactor + TUNE.icons.cloud.leftBottomAdd;
+    const rightBottomD = rectH * TUNE.icons.cloud.rightBottomFactor; // > upperLeftD 且 < upperMidD
+    const leftBottomR = leftBottomD / 2;
+    const rightBottomR = rightBottomD / 2;
+    const leftBottomCX = rectX; // 圆心落在矩形左边线，保证与矩形融合
+    const rightBottomCX = rectX + rectW; // 圆心落在矩形右边线
+    const leftBottomCY = rectY + rectH - leftBottomR; // 与矩形底边相切
+    const rightBottomCY = rectY + rectH - rightBottomR; // 与矩形底边相切
+    fillCircleByCenter(ctx, color, leftBottomCX, leftBottomCY, leftBottomD);
+    fillCircleByCenter(ctx, color, rightBottomCX, rightBottomCY, rightBottomD);
+
+    // 上方两圆（不要求相切）
+    const upperLeftD = rectH * TUNE.icons.cloud.upperLeftFactor + TUNE.icons.cloud.upperLeftAdd;
+    const upperMidD = rectH * TUNE.icons.cloud.upperMidFactor + TUNE.icons.cloud.upperMidAdd;
+    fillCircleByCenter(
+        ctx,
+        color,
+        rectX + rectW * TUNE.icons.cloud.upperLeftCXRatio,
+        rectY - rectH * TUNE.icons.cloud.upperLeftCYFactor - TUNE.icons.cloud.upperLeftCYAdd,
+        upperLeftD
+    );
+    fillCircleByCenter(
+        ctx,
+        color,
+        rectX + rectW * TUNE.icons.cloud.upperMidCXRatio,
+        rectY - rectH * TUNE.icons.cloud.upperMidCYFactor - TUNE.icons.cloud.upperMidCYAdd,
+        upperMidD
+    );
+}
+
+// 以圆心坐标绘制正圆。
+function fillCircleByCenter(ctx, color, cx, cy, d) {
+    const diameter = Math.max(2, Math.round(d));
+    const x = Math.round(cx - diameter / 2);
+    const y = Math.round(cy - diameter / 2);
+    fillEllipse(ctx, color, x, y, diameter, diameter);
+}
+
+// 绘制倾斜胶囊雨滴（矩形 + 两端圆）。
+function drawTiltedDrop(ctx, x, y, length, thickness, angleDeg, color) {
+    const diameter = Math.max(2, Math.round(thickness + TUNE.icons.rain.capsulePlusPx)); // 比当前粗度再粗 1px
+    const bodyLen = Math.max(diameter + 1, Math.round(length));
+    const rad = angleDeg * Math.PI / 180;
+    const dirX = Math.sin(rad);
+    const dirY = Math.cos(rad);
+    const segLen = Math.max(1, bodyLen - diameter);
+
+    const c1x = x;
+    const c1y = y;
+    const c2x = x + dirX * segLen;
+    const c2y = y + dirY * segLen;
+
+    const nx = -dirY;
+    const ny = dirX;
+    const half = diameter / 2;
+
+    const p1 = new Point(c1x + nx * half, c1y + ny * half);
+    const p2 = new Point(c1x - nx * half, c1y - ny * half);
+    const p3 = new Point(c2x - nx * half, c2y - ny * half);
+    const p4 = new Point(c2x + nx * half, c2y + ny * half);
+
+    const body = new Path();
+    body.move(p1);
+    body.addLine(p2);
+    body.addLine(p3);
+    body.addLine(p4);
+    body.addLine(p1);
+    ctx.setFillColor(color);
+    ctx.addPath(body);
+    ctx.fillPath();
+
+    fillCircleByCenter(ctx, color, c1x, c1y, diameter);
+    fillCircleByCenter(ctx, color, c2x, c2y, diameter);
+}
+
+// 基础椭圆填充。
+function fillEllipse(ctx, color, x, y, w, h) {
+    const p = new Path();
+    p.addEllipse(new Rect(x, y, w, h));
+    ctx.setFillColor(color);
+    ctx.addPath(p);
+    ctx.fillPath();
+}
+
+// ===== 数据获取 =====
+// 获取天气数据：实时接口 + 缓存 + 示例回退。
+async function getWeatherData() {
+    if (!CONFIG.useLiveData) return prepareWeatherData(SAMPLE_DATA, "sample:no_live_data");
+
+    const cache = readCache();
+    const currentHourKey = getHourKey(new Date());
+    const cacheHourKey = cache && typeof cache.hourKey === "string" ? cache.hourKey : null;
+    if (
+        cache &&
+        cache.data &&
+        cacheHourKey === currentHourKey &&
+        isReliableLocationData(cache.data)
+    ) {
+        return prepareWeatherData(cache.data, "cache:fresh");
+    }
 
     try {
-        const layout = computeLayoutMetrics(family);
-
-        let authCfg = resolveAuthConfig(rawParam);
-        let weatherData = null;
-        let statusKind = "setup";
-        let statusReason = "";
-
-        if (!authCfg.apiKey && !runsInWidget) {
-            const interactive = await promptInteractiveConfig(authCfg);
-            if (interactive && interactive.useSample) {
-                weatherData = applyDebugOverrides(SAMPLE_DATA);
-            } else if (interactive && interactive.apiKey) {
-                authCfg = {
-                    apiKey: interactive.apiKey,
-                    apiHost: interactive.apiHost,
-                    manualLocation: authCfg.manualLocation,
-                    source: "keychain",
-                };
-            }
+        const live = await fetchQWeatherData();
+        if (isReliableLocationData(live)) {
+            writeCache(live);
         }
-
-        if (!weatherData) {
-            let state = await getWeatherState(authCfg);
-            if (state.status === "ok" || state.status === "stale") {
-                weatherData = state.data;
-            } else if (state.status === "error" && !runsInWidget) {
-                const recoveryAction = await promptErrorRecovery(state.message);
-                if (recoveryAction === "sample") {
-                    weatherData = applyDebugOverrides(SAMPLE_DATA);
-                } else if (recoveryAction === "reconfigure") {
-                    const interactive = await promptInteractiveConfig(authCfg);
-                    if (interactive && interactive.useSample) {
-                        weatherData = applyDebugOverrides(SAMPLE_DATA);
-                    } else if (interactive && interactive.apiKey) {
-                        authCfg = {
-                            apiKey: interactive.apiKey,
-                            apiHost: interactive.apiHost,
-                            manualLocation: authCfg.manualLocation,
-                            source: "keychain",
-                        };
-                        state = await getWeatherState(authCfg);
-                        if (state.status === "ok" || state.status === "stale") {
-                            weatherData = state.data;
-                        } else {
-                            statusKind = state.status === "setup" ? "setup" : "error";
-                            statusReason = state.status === "setup" ? "" : `天气数据加载失败：${state.message}`;
-                        }
-                    } else if (interactive && interactive.cleared) {
-                        statusKind = "setup";
-                        statusReason = "";
-                    } else {
-                        statusKind = "error";
-                        statusReason = `天气数据加载失败：${state.message}`;
-                    }
-                } else {
-                    statusKind = "error";
-                    statusReason = `天气数据加载失败：${state.message}`;
-                }
-            } else {
-                statusKind = state.status === "setup" ? "setup" : "error";
-                statusReason = state.status === "setup" ? "" : `天气数据加载失败：${state.message}`;
-            }
+        return prepareWeatherData(live, "live:qweather");
+    } catch (error) {
+        if (isFatalConfigError(error)) throw error;
+        if (cache && cache.data && isReliableLocationData(cache.data)) {
+            return prepareWeatherData(cache.data, "cache:fallback_after_error");
         }
-
-        const widget = new ListWidget();
-        if (!weatherData) {
-            buildSetupWidget(widget, layout, statusReason, statusKind);
-        } else if (layout.family === "small") {
-            buildSmallWidget(widget, weatherData, layout);
-        } else {
-            buildMediumOrLargeWidget(widget, weatherData, layout);
-        }
-
-        if (!runsInWidget) {
-            if (layout.family === "small" && typeof widget.presentSmall === "function") {
-                await widget.presentSmall();
-            } else if (layout.family === "large" && typeof widget.presentLarge === "function") {
-                await widget.presentLarge();
-            } else if (typeof widget.presentMedium === "function") {
-                await widget.presentMedium();
-            }
-        }
-
-        if (typeof Script !== "undefined") {
-            Script.setWidget(widget);
-            Script.complete();
-        }
-
-        return widget;
-    } catch (err) {
-        const fallbackWidget = buildFatalFallbackWidget(err);
-        if (typeof Script !== "undefined") {
-            try {
-                Script.setWidget(fallbackWidget);
-            } catch (_) {}
-            try {
-                Script.complete();
-            } catch (_) {}
-        }
-        return fallbackWidget;
+        return prepareWeatherData(buildFetchFallbackData(), "fallback:fetch_error");
     }
 }
 
-const EXPORTED_API = {
-    DEFAULT_API_HOST,
-    DEFAULT_CONFIG,
-    LOCATION_TIMEOUT_SECONDS,
-    BG_SPECKLE_VERSION,
-    BG_PAPER_GRAIN,
-    PALETTE,
-    IOS_WIDGET_SIZE_MAP,
-    DEBUG_CONFIG,
-    SAMPLE_DATA,
-    normalizeApiHost,
-    parseWidgetParam,
-    loadStoredConfig,
-    saveStoredConfig,
-    clearStoredConfig,
-    resolveAuthConfig,
-    promptInteractiveConfig,
-    promptErrorRecovery,
-    buildQWeatherRequest,
-    resolveGeoEndpoint,
-    fetchJsonWithAuthFallback,
-    readJsonFile,
-    writeJsonFile,
-    getCurrentLocationWithTimeout,
-    resolveLocation,
-    fetchQWeatherData,
-    getWeatherState,
-    parseWindScaleMax,
-    mapQWeatherCode,
-    conditionToZh,
-    parseIsoLocalTime,
-    parseHHMM,
-    isDaylightSlot,
-    formatWeekday,
-    normalizeHourlySeries,
-    normalizeQWeatherPayload,
-    applyDebugOverrides,
-    computeLayoutMetrics,
-    getSpeckleCacheFilename,
-    hash2d,
-    buildGaussianKernel1D,
-    blurPeriodicSeparable,
-    buildPaperGrainTileRgb,
-    crc32,
-    adler32,
-    encodeRgbPng,
-    uint8ToBase64,
-    makePaperGrainTileImage,
-    makeSpeckledBackgroundImage,
-    applyWidgetBackground,
-    fillCircle,
-    fillPolygon,
-    drawPill,
-    drawCloud,
-    drawCapsuleDropCentered,
-    drawLightning,
-    drawWindStream,
-    drawWeatherIcon,
-    makeWeatherIconImage,
-    estimateTempTextWidth,
-    makeTempNumberImage,
-    timelineSlotColor,
-    computeExtremeLabelPositions,
-    makeTimelineBar,
-    makeTimelineLabels,
-    addLocationAndConditionText,
-    buildHeader,
-    buildTimeline,
-    buildDaily,
-    buildSmallWidget,
-    buildMediumOrLargeWidget,
-    buildSetupWidget,
-    buildFatalFallbackWidget,
-    shouldAutoRunScript,
-    main,
-};
+// 调用和风天气接口并转换为组件数据结构（now + 24h + 7d）。
+async function fetchQWeatherData() {
+    const token = CONFIG.qweatherToken;
+    const key = CONFIG.qweatherKey;
+    const host = CONFIG.qweatherApiHost;
+    const hasToken = !!(token && token !== "YOUR_QWEATHER_TOKEN");
+    const hasKey = !!(key && key !== "YOUR_QWEATHER_KEY");
+    if (!hasToken && !hasKey) {
+        throw fatalConfigError("请先在小组件参数中填写可用的和风 key 或 token");
+    }
+    if (!host) {
+        throw fatalConfigError("请先在小组件参数中填写可用的和风 API Host");
+    }
 
-function shouldAutoRunScript({ isNodeProcess, hasScript, moduleFilename, scriptName } = {}) {
-    if (isNodeProcess || !hasScript) return false;
-    if (!moduleFilename || !scriptName) return true;
-    const stem = String(moduleFilename).split("/").pop().replace(/\.js$/i, "");
-    return stem === String(scriptName);
+    const location = await resolveLocation();
+    const { latitude, longitude, name } = location;
+    const locationParam = `${Number(longitude).toFixed(2)},${Number(latitude).toFixed(2)}`;
+    const base = `https://${host}/v7/weather`;
+    const common = `location=${encodeURIComponent(locationParam)}&lang=zh-hans&unit=m`;
+    const suffix = hasToken ? "" : `&key=${encodeURIComponent(key)}`;
+
+    const nowReq = new Request(`${base}/now?${common}${suffix}`);
+    if (hasToken) nowReq.headers = { Authorization: `Bearer ${token}` };
+    nowReq.timeoutInterval = 10;
+    const nowRaw = await nowReq.loadJSON();
+    if (nowRaw.code !== "200" || !nowRaw.now) {
+        throw fatalConfigError(`和风 now 接口不可用(code=${nowRaw.code || "unknown"})`);
+    }
+
+    const hourlyReq = new Request(`${base}/24h?${common}${suffix}`);
+    if (hasToken) hourlyReq.headers = { Authorization: `Bearer ${token}` };
+    hourlyReq.timeoutInterval = 10;
+    const hourlyRaw = await hourlyReq.loadJSON();
+    if (hourlyRaw.code !== "200" || !Array.isArray(hourlyRaw.hourly)) {
+        throw fatalConfigError(`和风 24h 接口不可用(code=${hourlyRaw.code || "unknown"})`);
+    }
+
+    const dailyReq = new Request(`${base}/7d?${common}${suffix}`);
+    if (hasToken) dailyReq.headers = { Authorization: `Bearer ${token}` };
+    dailyReq.timeoutInterval = 10;
+    const dailyRaw = await dailyReq.loadJSON();
+    if (dailyRaw.code !== "200" || !Array.isArray(dailyRaw.daily)) {
+        throw fatalConfigError(`和风 7d 接口不可用(code=${dailyRaw.code || "unknown"})`);
+    }
+
+    const now = nowRaw.now;
+    const hourlyList = hourlyRaw.hourly.slice(0, 24);
+    const dailyList = dailyRaw.daily.slice(0, 8);
+
+    const currentTemp = Math.round(Number(now.temp));
+    const currentCondition = qweatherToCondition(now.icon, now.text);
+    const hourlyTemps = hourlyList.map(item => Math.round(Number(item.temp)));
+    const hourlyConds = hourlyList.map(item => qweatherToCondition(item.icon, item.text));
+
+    const dailyData = dailyList.map((item, i) => ({
+        day: i === 0 ? "今天" : formatWeekday(item.fxDate),
+        cond: qweatherToCondition(item.iconDay, item.textDay),
+        high: Math.round(Number(item.tempMax)),
+        low: Math.round(Number(item.tempMin)),
+    }));
+
+    const fallbackHigh = hourlyTemps.length ? Math.max(...hourlyTemps) : currentTemp;
+    const fallbackLow = hourlyTemps.length ? Math.min(...hourlyTemps) : currentTemp;
+    const todayHigh = dailyData.length ? dailyData[0].high : fallbackHigh;
+    const todayLow = dailyData.length ? dailyData[0].low : fallbackLow;
+
+    return {
+        location: name,
+        conditionText: now.text || conditionToZhByCond(currentCondition),
+        currentTemp,
+        high: todayHigh,
+        low: todayLow,
+        currentCondition,
+        hourly: hourlyConds,
+        hourlyTemps,
+        daily: dailyData,
+        locationReliable: location.locationReliable !== false,
+    };
 }
 
-if (typeof module !== "undefined" && module.exports) {
-    module.exports = EXPORTED_API;
+// 标记“应直接退出”的配置/凭据类错误。
+function fatalConfigError(message) {
+    const err = new Error(message);
+    err.isFatalConfig = true;
+    return err;
 }
 
-if (
-    shouldAutoRunScript({
-        isNodeProcess: typeof process !== "undefined",
-        hasScript: typeof Script !== "undefined",
-        moduleFilename: typeof module !== "undefined" && module ? module.filename : null,
-        scriptName: typeof Script !== "undefined" && typeof Script.name === "function" ? Script.name() : "",
-    })
-) {
-    main().catch((err) => {
-        console.error("[WeatherWidget] Unhandled error:", err);
-        try {
-            Script.setWidget(buildFatalFallbackWidget(err));
-        } catch (_) {}
-        try {
-            Script.complete();
-        } catch (_) {}
+function isFatalConfigError(error) {
+    return !!(error && error.isFatalConfig);
+}
+
+// 将日期字符串转为中文星期。
+function formatWeekday(dateStr) {
+    const date = new Date(dateStr);
+    const days = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+    return days[date.getDay()];
+}
+
+// 解析当前位置（失败则回退到配置坐标）。
+async function resolveLocation() {
+    const fallback = CONFIG.location;
+    if (!CONFIG.useCurrentLocation) return fallback;
+
+    try {
+        Location.setAccuracyToThreeKilometers();
+        const loc = await Location.current();
+        const geocode = await Location.reverseGeocode(loc.latitude, loc.longitude, "zh_cn");
+
+        let displayName = "当前位置";
+        if (geocode && geocode.length > 0) {
+            const first = geocode[0];
+            displayName =
+                first.locality ||
+                first.subLocality ||
+                first.administrativeArea ||
+                "当前位置";
+        }
+
+        return {
+            name: String(displayName),
+            latitude: loc.latitude,
+            longitude: loc.longitude,
+            locationReliable: true,
+        };
+    } catch (_) {
+        throw new Error("定位失败");
+    }
+}
+
+// ===== 映射与业务规则 =====
+// 彩云 skycon -> 组件内部天气类型。
+function skyconToCondition(skycon) {
+    switch (skycon) {
+        case "CLEAR_DAY":
+        case "CLEAR_NIGHT":
+            return "clear";
+        case "PARTLY_CLOUDY_DAY":
+        case "PARTLY_CLOUDY_NIGHT":
+            return "partly_cloudy";
+        case "CLOUDY":
+        case "LIGHT_HAZE":
+        case "MODERATE_HAZE":
+        case "HEAVY_HAZE":
+            return "cloudy";
+        case "LIGHT_RAIN":
+        case "MODERATE_RAIN":
+        case "HEAVY_RAIN":
+        case "STORM_RAIN":
+            return "rain";
+        case "LIGHT_SNOW":
+        case "MODERATE_SNOW":
+        case "HEAVY_SNOW":
+        case "STORM_SNOW":
+            return "snow";
+        case "FOG":
+            return "fog";
+        case "WIND":
+            return "cloudy";
+        case "DUST":
+        case "SAND":
+            return "fog";
+        default:
+            return "cloudy";
+    }
+}
+
+// 彩云 skycon -> 中文天气文案。
+function skyconToZh(skycon) {
+    switch (skycon) {
+        case "CLEAR_DAY":
+        case "CLEAR_NIGHT":
+            return "晴";
+        case "PARTLY_CLOUDY_DAY":
+        case "PARTLY_CLOUDY_NIGHT":
+            return "多云";
+        case "CLOUDY":
+            return "阴";
+        case "LIGHT_RAIN":
+        case "MODERATE_RAIN":
+        case "HEAVY_RAIN":
+        case "STORM_RAIN":
+            return "雨";
+        case "LIGHT_SNOW":
+        case "MODERATE_SNOW":
+        case "HEAVY_SNOW":
+        case "STORM_SNOW":
+            return "雪";
+        case "FOG":
+            return "雾";
+        case "WIND":
+            return "大风";
+        case "LIGHT_HAZE":
+        case "MODERATE_HAZE":
+        case "HEAVY_HAZE":
+            return "霾";
+        case "DUST":
+            return "浮尘";
+        case "SAND":
+            return "沙尘";
+        default:
+            return "多云";
+    }
+}
+
+// 读取本地缓存文件。
+function readCache() {
+    const fm = FileManager.local();
+    const path = fm.joinPath(fm.documentsDirectory(), "weather-widget-cache-qweather.json");
+    if (!fm.fileExists(path)) return null;
+    try {
+        return JSON.parse(fm.readString(path));
+    } catch (_) {
+        return null;
+    }
+}
+
+// 写入本地缓存文件。
+function writeCache(data) {
+    const fm = FileManager.local();
+    const path = fm.joinPath(fm.documentsDirectory(), "weather-widget-cache-qweather.json");
+    const payload = { timestamp: Date.now(), hourKey: getHourKey(new Date()), data };
+    fm.writeString(path, JSON.stringify(payload));
+}
+
+// 本地小时槽位键（按设备本地时区），格式 YYYYMMDDHH。
+function getHourKey(date) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, "0");
+    const d = String(date.getDate()).padStart(2, "0");
+    const h = String(date.getHours()).padStart(2, "0");
+    return `${y}${m}${d}${h}`;
+}
+
+// 判断天气数据是否来自可靠定位（避免 Seattle 默认地点污染缓存）。
+function isReliableLocationData(data) {
+    return !!(data && data.locationReliable !== false);
+}
+
+// 实时拉取失败且无可用缓存时的占位数据。
+function buildFetchFallbackData() {
+    return {
+        ...SAMPLE_DATA,
+        location: "定位失败",
+        conditionText: "请稍后刷新",
+        locationReliable: false,
+    };
+}
+
+// 计算温度条分段颜色（夜间/白天/降雨逻辑）。
+function timelineColor(condition, temp, minTemp, maxTemp, hour) {
+    const t = maxTemp === minTemp ? 0 : Math.max(0, Math.min(1, (temp - minTemp) / (maxTemp - minTemp)));
+
+    if (isNightHour(hour)) {
+        const nightDark = IS_DARK_MODE ? "#2A2E35" : "#1F1F1F";
+        const nightLight = IS_DARK_MODE ? "#666D78" : "#8A8A8A";
+        const nightT = Math.pow(t, 0.75);
+        return new Color(blendHex(nightDark, nightLight, nightT));
+    }
+
+    if (condition === "rain" || condition === "thunder") return THEME.timelineRain;
+
+    const dayDark = IS_DARK_MODE ? "#7A4500" : "#8E4E00";
+    const dayLight = IS_DARK_MODE ? "#A8670E" : "#B77712";
+    return new Color(blendHex(dayLight, dayDark, t));
+}
+
+// 判断是否为夜间时段（19:00-07:00）。
+function isNightHour(hour) {
+    return hour >= 19 || hour < 7;
+}
+
+// 开发模式覆盖：强制天气类型，便于图标调试。
+function applyDebugOverrides(weather) {
+    if (!DEBUG_FORCE_CONDITION) return weather;
+
+    const allowed = ["clear", "partly_cloudy", "cloudy", "rain", "thunder", "snow", "fog"];
+    if (!allowed.includes(DEBUG_FORCE_CONDITION)) return weather;
+
+    const forced = { ...weather };
+    forced.currentCondition = DEBUG_FORCE_CONDITION;
+    forced.conditionText = conditionToZhByCond(DEBUG_FORCE_CONDITION);
+
+    if (DEBUG_APPLY_TO_TIMELINE && Array.isArray(forced.hourly)) {
+        forced.hourly = forced.hourly.map(() => DEBUG_FORCE_CONDITION);
+    }
+
+    if (DEBUG_APPLY_TO_DAILY && Array.isArray(forced.daily)) {
+        forced.daily = forced.daily.map(item => ({ ...item, cond: DEBUG_FORCE_CONDITION }));
+    }
+
+    return forced;
+}
+
+// 统一收口：标准化 + 调试覆盖 +（开发模式）打印 daily 天数。
+function prepareWeatherData(weather, sourceTag) {
+    const normalized = normalizeWeatherData(weather);
+    const prepared = applyDebugOverrides(normalized);
+    if (!config.runsInWidget && DEBUG_LOG_DAILY_COUNT) {
+        const dailyLen = Array.isArray(prepared.daily) ? prepared.daily.length : 0;
+        console.log(`[weather-widget-qweather] source=${sourceTag} dailyCount=${dailyLen}`);
+    }
+    return prepared;
+}
+
+// 内部天气类型 -> 中文文案。
+function conditionToZhByCond(condition) {
+    switch (condition) {
+        case "clear":
+            return "晴";
+        case "partly_cloudy":
+            return "多云";
+        case "cloudy":
+            return "阴";
+        case "rain":
+            return "雨";
+        case "thunder":
+            return "雷雨";
+        case "snow":
+            return "雪";
+        case "fog":
+            return "雾";
+        default:
+            return "多云";
+    }
+}
+
+// 和风 icon/text 映射到组件内部天气类型。
+function qweatherToCondition(icon, text) {
+    const code = Number(icon);
+    if (Number.isFinite(code)) {
+        if (code === 100 || code === 150) return "clear";
+        if ([101, 102, 103, 151, 152, 153].includes(code)) return "partly_cloudy";
+        if ([104, 154].includes(code)) return "cloudy";
+        if (code >= 300 && code <= 399) return (code >= 302 && code <= 304) ? "thunder" : "rain";
+        if (code >= 400 && code <= 499) return "snow";
+        if (code >= 500 && code <= 515) return "fog";
+    }
+
+    const t = String(text || "");
+    if (t.includes("雷")) return "thunder";
+    if (t.includes("雨")) return "rain";
+    if (t.includes("雪")) return "snow";
+    if (t.includes("雾") || t.includes("霾") || t.includes("沙") || t.includes("尘")) return "fog";
+    if (t.includes("多云")) return "partly_cloudy";
+    if (t.includes("云") || t.includes("阴")) return "cloudy";
+    if (t.includes("晴")) return "clear";
+    return "cloudy";
+}
+
+// ===== 通用工具 =====
+// 规范化天气数据结构，保证绘制阶段字段完整。
+function normalizeWeatherData(weather) {
+    const allowedConds = ["clear", "partly_cloudy", "cloudy", "rain", "thunder", "snow", "fog"];
+    const safe = { ...SAMPLE_DATA, ...(weather || {}) };
+
+    const cond = String(safe.currentCondition || "").toLowerCase();
+    safe.currentCondition = allowedConds.includes(cond) ? cond : SAMPLE_DATA.currentCondition;
+    safe.conditionText = String(safe.conditionText || "").trim() || conditionToZhByCond(safe.currentCondition);
+    safe.location = String(safe.location || "").trim() || SAMPLE_DATA.location;
+
+    safe.currentTemp = Number.isFinite(Number(safe.currentTemp))
+        ? Math.round(Number(safe.currentTemp))
+        : SAMPLE_DATA.currentTemp;
+    safe.high = Number.isFinite(Number(safe.high)) ? Math.round(Number(safe.high)) : safe.currentTemp;
+    safe.low = Number.isFinite(Number(safe.low)) ? Math.round(Number(safe.low)) : safe.currentTemp;
+
+    if (!Array.isArray(safe.hourly) || safe.hourly.length === 0) {
+        safe.hourly = SAMPLE_DATA.hourly.slice(0, 24);
+    }
+    safe.hourly = safe.hourly.slice(0, 24).map(item => {
+        const v = String(item || "").toLowerCase();
+        return allowedConds.includes(v) ? v : safe.currentCondition;
     });
+    if (safe.hourly.length === 0) safe.hourly = SAMPLE_DATA.hourly.slice(0, 24);
+
+    safe.hourlyTemps = normalizeHourlyTemps(safe.hourlyTemps, safe.hourly.length, safe.currentTemp);
+
+    if (!Number.isFinite(Number(safe.high))) safe.high = Math.max(...safe.hourlyTemps);
+    if (!Number.isFinite(Number(safe.low))) safe.low = Math.min(...safe.hourlyTemps);
+
+    safe.daily = normalizeDailyData(safe.daily, safe.currentCondition, safe.currentTemp);
+    return safe;
+}
+
+// 规范化小时温度数组长度与数值格式。
+function normalizeHourlyTemps(hourlyTemps, length, fallbackTemp) {
+    const fill = Number.isFinite(fallbackTemp) ? Math.round(fallbackTemp) : SAMPLE_DATA.currentTemp;
+    if (!Array.isArray(hourlyTemps) || hourlyTemps.length < length) {
+        return Array.from({ length }, () => fill);
+    }
+    return hourlyTemps.slice(0, length).map(v => Math.round(v));
+}
+
+// 规范化日预报数组，缺失字段使用默认值补齐。
+function normalizeDailyData(daily, fallbackCond, fallbackTemp) {
+    const targetDays = 7;
+    const allowedConds = ["clear", "partly_cloudy", "cloudy", "rain", "thunder", "snow", "fog"];
+    const source = Array.isArray(daily) ? daily.slice(0, targetDays) : [];
+    const normalized = source.map((item, i) => {
+        const raw = item || {};
+        const cond = String(raw.cond || "").toLowerCase();
+        return {
+            day: String(raw.day || "").trim() || (i === 0 ? "今天" : `第${i + 1}天`),
+            cond: allowedConds.includes(cond) ? cond : "clear",
+            high: Number.isFinite(Number(raw.high)) ? String(Math.round(Number(raw.high))) : "--",
+            low: Number.isFinite(Number(raw.low)) ? String(Math.round(Number(raw.low))) : "--",
+        };
+    });
+
+    while (normalized.length < targetDays) {
+        const i = normalized.length;
+        const sample = SAMPLE_DATA.daily[i] || {};
+        normalized.push({
+            day: i === 0 ? "今天" : String(sample.day || `第${i + 1}天`),
+            cond: "clear",
+            high: "--",
+            low: "--",
+        });
+    }
+
+    return normalized;
+}
+
+// 查找数组极值索引（max/min）。
+function findExtremeIndex(arr, mode) {
+    let idx = 0;
+    for (let i = 1; i < arr.length; i++) {
+        if (mode === "max" && arr[i] > arr[idx]) idx = i;
+        if (mode === "min" && arr[i] < arr[idx]) idx = i;
+    }
+    return idx;
+}
+
+// 两个十六进制颜色按比例混合。
+function blendHex(a, b, t) {
+    const ca = hexToRgb(a);
+    const cb = hexToRgb(b);
+    const r = Math.round(ca.r + (cb.r - ca.r) * t);
+    const g = Math.round(ca.g + (cb.g - ca.g) * t);
+    const bl = Math.round(ca.b + (cb.b - ca.b) * t);
+    return `#${toHex(r)}${toHex(g)}${toHex(bl)}`;
+}
+
+// 十六进制颜色转 RGB。
+function hexToRgb(hex) {
+    const s = hex.replace("#", "");
+    return {
+        r: parseInt(s.slice(0, 2), 16),
+        g: parseInt(s.slice(2, 4), 16),
+        b: parseInt(s.slice(4, 6), 16),
+    };
+}
+
+// 数值转两位十六进制字符串。
+function toHex(n) {
+    return n.toString(16).padStart(2, "0");
+}
+
+// 数值限制在 [min, max] 区间。
+function clamp(value, min, max) {
+    return Math.max(min, Math.min(max, value));
 }
