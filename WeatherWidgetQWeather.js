@@ -3,39 +3,49 @@ const QWEATHER_KEY = "";
 const QWEATHER_API_HOST = "";
 const QWEATHER_SIGNUP_URL = "https://dev.qweather.com/docs/start/";
 const WIDGET_PADDING = { top: 30, left: 0, bottom: 16, right: 0 };
-const EXTRA_WIDGET_PADDING = { top: 0, left: 16, bottom: 0, right: 16 }; // 参数最后一位为 true 时追加
 const TARGET_OUTER_SIDE_MARGIN = 18; // 从 widget 外边缘到长条的总边距（pt）
 const CACHE_FILENAME = "weather-widget-cache-qweather.json";
 const LAST_LOCATION_FILENAME = "weather-widget-last-location-qweather.json";
 const LOCATION_TIMEOUT_SECONDS = 5.5;
 const BG_SPECKLE_VERSION = "v5";
 
-// iOS（iPhone + iPad）小组件宽度映射（pt）。key 为 "短边x长边"。
-// 来源：机型尺寸对照表，包含 Medium/Large 两档；iPad 使用“设备”列尺寸。
+// 实验开关：当前已屏蔽静态尺寸表查表逻辑，100% 依赖实时 Device.* 数值动态计算。
+const ENABLE_STATIC_SIZE_MAP = false;
+
+/* 静态机型尺寸对照表已屏蔽停用（保留作历史参考，运行期绝不查表）：
 const IOS_WIDGET_SIZE_MAP = {
-    // iPhone
-    "320x568": { medium: 292, large: 311 },
-    "375x667": { medium: 321, large: 337 },
-    "375x812": { medium: 329, large: 345 },
-    "390x844": { medium: 338, large: 354 },
-    "393x852": { medium: 338, large: 354 },
-    "402x874": { medium: 352, large: 370 },
-    "414x736": { medium: 321, large: 337 },
-    "414x896": { medium: 360, large: 379 },
-    "428x926": { medium: 364, large: 382 },
-    "430x932": { medium: 364, large: 382 },
-    "440x956": { medium: 376, large: 394 },
-    // iPad
-    "744x1133": { medium: 260, large: 260 },
-    "768x1024": { medium: 260, large: 260 },
-    "810x1080": { medium: 272, large: 272 },
-    "820x1180": { medium: 300, large: 300 },
-    "834x1112": { medium: 288, large: 288 },
-    "834x1194": { medium: 300, large: 300 },
-    "954x1373": { medium: 350, large: 350 },
-    "970x1389": { medium: 350, large: 350 },
-    "1024x1366": { medium: 356, large: 356 },
-    "1192x1590": { medium: 412, large: 412 },
+    "320x568": { small: 141, medium: 292, large: 311 },
+    "375x667": { small: 148, medium: 321, large: 337 },
+    "375x812": { small: 155, medium: 329, large: 345 },
+    "390x844": { small: 158, medium: 338, large: 354 },
+    "393x852": { small: 158, medium: 338, large: 354 },
+    "402x874": { small: 162, medium: 352, large: 370 },
+    "414x736": { small: 157, medium: 321, large: 337 },
+    "414x896": { small: 169, medium: 360, large: 379 },
+    "428x926": { small: 170, medium: 364, large: 382 },
+    "430x932": { small: 170, medium: 364, large: 382 },
+    "440x956": { small: 176, medium: 376, large: 394 },
+    "744x1133": { small: 120, medium: 260, large: 260 },
+    "768x1024": { small: 120, medium: 260, large: 260 },
+    "810x1080": { small: 124, medium: 272, large: 272 },
+    "820x1180": { small: 136, medium: 300, large: 300 },
+    "834x1112": { small: 132, medium: 288, large: 288 },
+    "834x1194": { small: 136, medium: 300, large: 300 },
+    "834x1210": { small: 136, medium: 300, large: 300 },
+    "954x1373": { small: 160, medium: 350, large: 350 },
+    "970x1389": { small: 160, medium: 350, large: 350 },
+    "1024x1366": { small: 160, medium: 356, large: 356 },
+    "1032x1376": { small: 160, medium: 356, large: 356 },
+    "1192x1590": { small: 188, medium: 412, large: 412 },
+};
+*/
+
+// macOS WidgetKit 固定桌面小组件规格（pt），不随外接显示器分辨率或缩放变化。
+const MAC_WIDGET_SIZE = {
+    small: { width: 158, height: 158 },
+    medium: { width: 338, height: 158 },
+    large: { width: 338, height: 354 },
+    extraLarge: { width: 715, height: 354 },
 };
 
 const BG_PAPER_GRAIN_BASE = {
@@ -211,8 +221,6 @@ const CONFIG = {
     },
 };
 
-let RUNTIME_ENABLE_EXTRA_PADDING = false;
-let RUNTIME_MAC_MODE_HINT = false;
 let RUNTIME_KV_PARAMS = {};
 
 function getRuntimeBranchName() {
@@ -234,10 +242,6 @@ function getRuntimeSizeLine() {
     const w = Math.min(screen.width, screen.height);
     const h = Math.max(screen.width, screen.height);
     return `${w}x${h}`;
-}
-
-function getRuntimeMacModeLine() {
-    return `mac mode: ${RUNTIME_MAC_MODE_HINT ? "true" : "false"}`;
 }
 
 // 分支级调试开关：仅当启动器分支为 dev 时生效。
@@ -294,7 +298,22 @@ function normalizeApiHost(rawHost) {
     return cleaned.trim().replace(/\/+$/, "");
 }
 
+function looksLikeJwtToken(value) {
+    const s = String(value || "").trim();
+    if (!s) return false;
+    return /^eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(s) || (s.startsWith("eyJ") && s.split(".").length === 3);
+}
+
+function looksLikeApiHost(value) {
+    const s = String(value || "").trim();
+    if (!s || looksLikeJwtToken(s)) return false;
+    if (/^https?:\/\//i.test(s)) return true;
+    const normalized = normalizeApiHost(s);
+    return /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(normalized);
+}
+
 // 运行时注入密钥；缺失则直接报错退出。
+// 静默忽略旧版 mac/padding 开关参数，确保老用户参数不报错。
 function applyRuntimeSecrets(targetConfig, rawParam) {
     const text = String(rawParam || "").trim();
     RUNTIME_KV_PARAMS = {};
@@ -304,7 +323,7 @@ function applyRuntimeSecrets(targetConfig, rawParam) {
     let token = "";
 
     if (text.startsWith("{")) {
-        // 可选兼容：JSON 格式 {"host":"...","key":"...","token":"...","mac":true,"padding":true}
+        // 可选兼容：JSON 格式 {"host":"...","key":"...","token":"..."}
         let parsed = null;
         try {
             parsed = JSON.parse(text);
@@ -312,53 +331,76 @@ function applyRuntimeSecrets(targetConfig, rawParam) {
             parsed = null;
         }
         if (parsed && typeof parsed === "object") {
-            RUNTIME_MAC_MODE_HINT = parseBooleanLike(parsed.mac !== undefined ? parsed.mac : parsed.m);
-            if (hasOwnValue(parsed, "padding") || hasOwnValue(parsed, "pad") || hasOwnValue(parsed, "p")) {
-                const padVal = parsed.padding !== undefined ? parsed.padding : (parsed.pad !== undefined ? parsed.pad : parsed.p);
-                RUNTIME_ENABLE_EXTRA_PADDING = parseBooleanLike(padVal);
-            } else {
-                RUNTIME_ENABLE_EXTRA_PADDING = false;
-            }
             host = normalizeApiHost(String(parsed.host || parsed.apiHost || targetConfig.qweatherApiHost || ""));
             key = String(parsed.key || parsed.apiKey || targetConfig.qweatherKey || "").trim();
             token = String(parsed.token || parsed.apiToken || targetConfig.qweatherToken || "").trim();
         }
     } else if (text.includes("|") && !text.includes("=")) {
-        // 可选兼容：key|host 格式
-        RUNTIME_MAC_MODE_HINT = false;
-        RUNTIME_ENABLE_EXTRA_PADDING = false;
-        const parts = text.split("|").map(s => s.trim());
-        key = String(parts[0] || targetConfig.qweatherKey || "").trim();
-        host = normalizeApiHost(String(parts.slice(1).join("|") || targetConfig.qweatherApiHost || ""));
-        token = String(targetConfig.qweatherToken || "").trim();
+        // 可选兼容：key|host 或 token|host 格式
+        const parts = text.split("|").map(s => s.trim()).filter(s => s && !isBooleanString(s));
+        const first = String(parts[0] || "").trim();
+        const restHost = normalizeApiHost(String(parts.slice(1).join("|") || targetConfig.qweatherApiHost || ""));
+        if (looksLikeJwtToken(first)) {
+            token = first;
+            key = String(targetConfig.qweatherKey || "").trim();
+        } else {
+            key = String(first || targetConfig.qweatherKey || "").trim();
+            token = String(targetConfig.qweatherToken || "").trim();
+        }
+        host = restHost;
     } else {
         const kv = parseRuntimeKv(text);
         RUNTIME_KV_PARAMS = kv;
 
         if (Object.keys(kv).length > 0) {
-            // 键值模式：host=...;key=...;token=...;mac=true
-            RUNTIME_MAC_MODE_HINT = parseBooleanLike(kv.mac || kv.m || "");
-            if (hasOwnValue(kv, "padding") || hasOwnValue(kv, "pad") || hasOwnValue(kv, "p")) {
-                const padValue = kv.padding || kv.pad || kv.p;
-                RUNTIME_ENABLE_EXTRA_PADDING = parseBooleanLike(padValue);
-            } else {
-                RUNTIME_ENABLE_EXTRA_PADDING = false;
-            }
+            // 键值模式：host=...;key=...;token=...（静默忽略旧版 mac/padding 开关）
             host = normalizeApiHost(String(kv.host || targetConfig.qweatherApiHost || ""));
             key = String(kv.key || targetConfig.qweatherKey || "").trim();
             token = String(kv.token || targetConfig.qweatherToken || "").trim();
         } else {
-            // 旧格式：host,key[,token][,true]
-            RUNTIME_MAC_MODE_HINT = parseThirdParamBoolean(text);
-            const parts = splitRuntimeParams(text);
-            if (parts.length > 0 && isBooleanString(parts[parts.length - 1])) {
-                RUNTIME_ENABLE_EXTRA_PADDING = parseBooleanString(parts.pop());
-            } else {
-                RUNTIME_ENABLE_EXTRA_PADDING = false;
+            // 逗号模式：兼容 host,key[,token][,true]、key,host、eyJ...,host 等写法，静默剥离布尔开关
+            const rawParts = splitRuntimeParams(text);
+            const parts = rawParts.filter(p => !isBooleanString(p));
+
+            if (parts.length === 1) {
+                if (looksLikeApiHost(parts[0])) {
+                    host = normalizeApiHost(parts[0]);
+                } else if (looksLikeJwtToken(parts[0])) {
+                    token = parts[0];
+                } else {
+                    key = parts[0];
+                }
+            } else if (parts.length >= 2) {
+                const hostIdx = parts.findIndex(p => looksLikeApiHost(p));
+                let creds = [];
+                if (hostIdx >= 0) {
+                    host = normalizeApiHost(parts[hostIdx]);
+                    creds = parts.filter((_, idx) => idx !== hostIdx);
+                } else {
+                    host = normalizeApiHost(parts[0]);
+                    creds = parts.slice(1);
+                }
+
+                if (creds.length === 1) {
+                    if (looksLikeJwtToken(creds[0])) {
+                        token = creds[0];
+                    } else {
+                        key = creds[0];
+                    }
+                } else if (creds.length >= 2) {
+                    if (looksLikeJwtToken(creds[0]) && !looksLikeJwtToken(creds[1])) {
+                        token = creds[0];
+                        key = creds[1];
+                    } else {
+                        key = creds[0];
+                        token = creds[1];
+                    }
+                }
             }
-            host = normalizeApiHost(String(parts[0] || targetConfig.qweatherApiHost || ""));
-            key = String(parts[1] || targetConfig.qweatherKey || "").trim();
-            token = String(parts[2] || targetConfig.qweatherToken || "").trim();
+
+            host = normalizeApiHost(host || String(targetConfig.qweatherApiHost || ""));
+            key = String(key || targetConfig.qweatherKey || "").trim();
+            token = String(token || targetConfig.qweatherToken || "").trim();
         }
     }
 
@@ -389,26 +431,15 @@ function getRuntimeParam(key, fallback = "") {
 
 function getRuntimeState() {
     return {
-        enableExtraPadding: RUNTIME_ENABLE_EXTRA_PADDING,
-        macModeHint: RUNTIME_MAC_MODE_HINT,
         kvParams: { ...RUNTIME_KV_PARAMS },
         isDarkMode: IS_DARK_MODE,
+        platform: detectDevicePlatform(),
     };
 }
 
 function isBooleanString(value) {
     const v = String(value || "").trim().toLowerCase();
     return v === "true" || v === "false";
-}
-
-function parseBooleanString(value) {
-    return String(value || "").trim().toLowerCase() === "true";
-}
-
-function parseThirdParamBoolean(rawParam) {
-    const parts = splitRuntimeParams(rawParam);
-    const third = String(parts[2] || "").toLowerCase();
-    return third === "true" || third === "1" || third === "yes";
 }
 
 function splitRuntimeParams(rawParam) {
@@ -432,26 +463,6 @@ function parseRuntimeKv(rawParam) {
         out[k] = v;
     }
     return out;
-}
-
-function parseBooleanLike(value) {
-    if (typeof value === "boolean") return value;
-    const s = String(value || "").trim().toLowerCase();
-    return s === "true" || s === "1" || s === "yes" || s === "on";
-}
-
-function hasOwnValue(obj, key) {
-    return Object.prototype.hasOwnProperty.call(obj, key);
-}
-
-function getRuntimeWidgetPadding() {
-    if (!RUNTIME_ENABLE_EXTRA_PADDING) return WIDGET_PADDING;
-    return {
-        top: WIDGET_PADDING.top + EXTRA_WIDGET_PADDING.top,
-        left: WIDGET_PADDING.left + EXTRA_WIDGET_PADDING.left,
-        bottom: WIDGET_PADDING.bottom + EXTRA_WIDGET_PADDING.bottom,
-        right: WIDGET_PADDING.right + EXTRA_WIDGET_PADDING.right,
-    };
 }
 
 // 判断是否为“缺少凭据/配置”的错误。
@@ -483,7 +494,7 @@ async function presentCredentialSetup(error) {
     title.textColor = THEME.textPrimary;
     title.font = Font.boldSystemFont(16);
     hintWidget.addSpacer(6);
-    const desc = hintWidget.addText("当前未填写密钥。点击前往和风开发文档注册，创建 API Host 与 API Token 后，在小组件参数填写：host,token（可选再加 ,true 开启额外 padding）。⚠️【注意】和风天气有免费调用额度，请留意剩余额度。");
+    const desc = hintWidget.addText("当前未填写密钥。点击前往和风开发文档注册，创建 API Host 与 API Key/Token 后，在小组件参数填写：host,key。⚠️【注意】和风天气有免费调用额度，请留意剩余额度。");
     desc.textColor = THEME.textSecondary;
     desc.font = Font.mediumSystemFont(12);
     desc.lineLimit = 3;
@@ -497,7 +508,7 @@ async function presentCredentialSetup(error) {
 async function confirmOpenSignup(message) {
     const alert = new Alert();
     alert.title = "未配置和风天气凭据";
-    alert.message = `${message}\n\n当前未填写密钥，需要先注册和风开发者账号，并创建 API Host 与 API Token。\n创建后请在小组件参数按「host,token」填写（可选再加 ,true 开启额外 padding）。\n⚠️【注意】和风天气有免费调用额度，请留意剩余额度。\n\n是否现在前往注册页面？`;
+    alert.message = `${message}\n\n当前未填写密钥，需要先注册和风开发者账号，并创建 API Host 与 API Key/Token。\n创建后请在小组件参数按「host,key」填写。\n⚠️【注意】和风天气有免费调用额度，请留意剩余额度。\n\n是否现在前往注册页面？`;
     alert.addAction("去注册");
     alert.addCancelAction("取消");
     const idx = await alert.presentAlert();
@@ -873,19 +884,9 @@ function makeSpeckledBackgroundImage(width, height, isDark = IS_DARK_MODE) {
     return img;
 }
 
-function getWidgetBackgroundSize(family, layout) {
-    const fam = family === "small" || family === "large" ? family : "medium";
-    const isLarge = fam === "large";
-    const deviceW = getWidgetWidthByDevice(isLarge);
-    if (fam === "small") {
-        const side = deviceW > 0 ? Math.max(125, Math.round(deviceW * 0.47)) : 158;
-        return { width: side, height: side };
-    }
-    const width = deviceW > 0
-        ? deviceW
-        : Math.max(260, (layout ? layout.renderedBarWidth : 302) + TARGET_OUTER_SIDE_MARGIN * 2);
-    const height = isLarge ? Math.round(width * 1.05) : Math.round(width * 0.47);
-    return { width, height };
+function getWidgetBackgroundSize(family, layout, screenOrDevice, maybeDevice) {
+    const size = getWidgetSize(family, screenOrDevice, maybeDevice);
+    return { width: size.w, height: size.h };
 }
 
 function applyWidgetBackground(widget, family, layout, theme = THEME) {
@@ -905,6 +906,11 @@ function applyWidgetBackground(widget, family, layout, theme = THEME) {
 // 渲染顶部信息区（温度、地点、天气名、主图标）。
 function buildHeader(container, weather, largeMode, layout, theme = THEME) {
     const activeTheme = theme || THEME;
+    const widgetWidth = layout && Number.isFinite(layout.widgetWidth)
+        ? layout.widgetWidth
+        : layout.renderedBarWidth + TARGET_OUTER_SIDE_MARGIN * 2;
+    const headerScale = widgetWidth < 338 ? clamp(widgetWidth / 338, 0.76, 1) : 1;
+
     const alignRow = container.addStack();
     alignRow.layoutHorizontally();
     alignRow.addSpacer();
@@ -918,62 +924,56 @@ function buildHeader(container, weather, largeMode, layout, theme = THEME) {
     left.layoutHorizontally();
     left.topAlignContent();
 
-    const tempFontSize = largeMode ? TUNE.header.tempFontLarge : TUNE.header.tempFontMedium;
+    const baseTempFont = largeMode ? TUNE.header.tempFontLarge : TUNE.header.tempFontMedium;
+    const tempFontSize = headerScale < 1 ? Math.round(baseTempFont * headerScale) : baseTempFont;
     const tempImage = makeTempNumberImage(String(weather.currentTemp), tempFontSize, largeMode, activeTheme);
     const tempView = left.addImage(tempImage);
     tempView.imageSize = tempImage.size;
 
-    left.addSpacer(TUNE.header.tempMetaSpacer);
+    const tempMetaSpacer = headerScale < 1 ? Math.max(4, Math.round(TUNE.header.tempMetaSpacer * headerScale)) : TUNE.header.tempMetaSpacer;
+    left.addSpacer(tempMetaSpacer);
 
     const meta = left.addStack();
     meta.layoutVertically();
     meta.addSpacer(TUNE.header.metaTopSpacer);
 
+    const baseCityFont = largeMode ? TUNE.header.cityFontLarge : TUNE.header.cityFontMedium;
+    const cityFontSize = headerScale < 1 ? Math.max(9, Math.round(baseCityFont * headerScale)) : baseCityFont;
     const city = meta.addText(weather.location);
-    city.font = Font.mediumSystemFont(
-        largeMode ? TUNE.header.cityFontLarge : TUNE.header.cityFontMedium
-    );
+    city.font = Font.mediumSystemFont(cityFontSize);
     city.textColor = activeTheme.textSecondary;
+    city.lineLimit = 1;
 
+    const baseCondFont = largeMode ? TUNE.header.condFontLarge : TUNE.header.condFontMedium;
+    const condFontSize = headerScale < 1 ? Math.max(16, Math.round(baseCondFont * headerScale)) : baseCondFont;
     const cond = meta.addText(weather.conditionText);
-    cond.font = Font.mediumSystemFont(
-        largeMode ? TUNE.header.condFontLarge : TUNE.header.condFontMedium
-    );
+    cond.font = Font.mediumSystemFont(condFontSize);
     cond.textColor = activeTheme.textPrimary;
     cond.minimumScaleFactor = TUNE.header.condScale;
     cond.lineLimit = 1;
 
     if (isDevBranch()) {
-        const debugDevice = meta.addText(getRuntimeDeviceLine());
-        debugDevice.font = Font.mediumSystemFont(
-            largeMode ? TUNE.header.cityFontLarge : TUNE.header.cityFontMedium
-        );
+        const platformTag = (layout && layout.platform) || detectDevicePlatform();
+        const debugDevice = meta.addText(`${getRuntimeDeviceLine()} [${platformTag}]`);
+        debugDevice.font = Font.mediumSystemFont(cityFontSize);
         debugDevice.textColor = activeTheme.textSecondary;
         debugDevice.lineLimit = 1;
 
         const debugSize = meta.addText(getRuntimeSizeLine());
-        debugSize.font = Font.mediumSystemFont(
-            largeMode ? TUNE.header.cityFontLarge : TUNE.header.cityFontMedium
-        );
+        debugSize.font = Font.mediumSystemFont(cityFontSize);
         debugSize.textColor = activeTheme.textSecondary;
         debugSize.lineLimit = 1;
-
-        const debugMacMode = meta.addText(getRuntimeMacModeLine());
-        debugMacMode.font = Font.mediumSystemFont(
-            largeMode ? TUNE.header.cityFontLarge : TUNE.header.cityFontMedium
-        );
-        debugMacMode.textColor = activeTheme.textSecondary;
-        debugMacMode.lineLimit = 1;
     }
 
     row.addSpacer();
 
     const iconWrap = row.addStack();
     iconWrap.layoutVertically();
-    iconWrap.addSpacer(TUNE.header.iconTopSpacer);
+    iconWrap.addSpacer(headerScale < 1 ? Math.max(2, Math.round(TUNE.header.iconTopSpacer * headerScale)) : TUNE.header.iconTopSpacer);
     const iconW = largeMode ? TUNE.header.iconWLarge : TUNE.header.iconWMedium;
     const iconH = largeMode ? TUNE.header.iconHLarge : TUNE.header.iconHMedium;
-    const iconSide = Math.min(iconW, iconH);
+    const baseIconSide = Math.min(iconW, iconH);
+    const iconSide = headerScale < 1 ? Math.round(baseIconSide * headerScale) : baseIconSide;
     const icon = iconWrap.addImage(makeMainConditionIcon(weather.currentCondition, largeMode, activeTheme));
     icon.imageSize = new Size(iconSide, iconSide);
     iconWrap.addSpacer();
@@ -1179,13 +1179,169 @@ function buildTimeline(container, weather, largeMode, layout, theme = THEME) {
     labelsAlign.addSpacer();
 }
 
-// 计算当前组件布局尺寸（长条宽高、绘制倍率）。
-function getLayoutMetrics(largeMode) {
-    const contentWidth = getWidgetContentWidth(largeMode);
+function resolveScreenSize(screenSize) {
+    if (screenSize && Number.isFinite(Number(screenSize.width)) && Number.isFinite(Number(screenSize.height))) {
+        return { width: Number(screenSize.width), height: Number(screenSize.height) };
+    }
+    if (typeof Device !== "undefined" && typeof Device.screenSize === "function") {
+        try {
+            const s = Device.screenSize();
+            if (s && Number.isFinite(Number(s.width)) && Number.isFinite(Number(s.height))) {
+                return { width: Number(s.width), height: Number(s.height) };
+            }
+        } catch (_) {}
+    }
+    return { width: 393, height: 852 };
+}
+
+function resolveScreenAndDevice(screenOrDevice, maybeDevice) {
+    if (
+        screenOrDevice &&
+        typeof screenOrDevice === "object" &&
+        !Number.isFinite(Number(screenOrDevice.width)) &&
+        !Number.isFinite(Number(screenOrDevice.height)) &&
+        maybeDevice === undefined
+    ) {
+        return { screenSize: undefined, deviceInfo: screenOrDevice };
+    }
+    return { screenSize: screenOrDevice, deviceInfo: maybeDevice };
+}
+
+function readDeviceProp(deviceInfo, prop, fallback) {
+    if (deviceInfo && Object.prototype.hasOwnProperty.call(deviceInfo, prop) && deviceInfo[prop] !== undefined) {
+        const v = deviceInfo[prop];
+        return typeof v === "function" ? v() : v;
+    }
+    if (typeof Device !== "undefined" && typeof Device[prop] === "function") {
+        try {
+            return Device[prop]();
+        } catch (_) {}
+    }
+    return fallback;
+}
+
+function normalizeWidgetFamily(family) {
+    const raw = String(family || "").trim();
+    if (raw === "small" || raw === "medium" || raw === "large") return raw;
+    if (raw === "extraLarge" || raw === "extraLargePortrait") return "extraLarge";
+    return "medium";
+}
+
+function resolveFamilyArg(familyOrLargeMode) {
+    if (typeof familyOrLargeMode === "string") {
+        return normalizeWidgetFamily(familyOrLargeMode);
+    }
+    return familyOrLargeMode ? "large" : "medium";
+}
+
+// 纯实时自动识别当前运行平台："mac" | "ipad" | "iphone"（零静态表查表）。
+function detectDevicePlatform(screenSize, deviceInfo) {
+    const screen = resolveScreenSize(screenSize);
+    const shortSide = Math.min(screen.width, screen.height);
+    const longSide = Math.max(screen.width, screen.height);
+    const aspect = shortSide > 0 ? longSide / shortSide : 1;
+
+    const systemName = String(readDeviceProp(deviceInfo, "systemName", "") || "").toLowerCase();
+    const model = String(readDeviceProp(deviceInfo, "model", "") || "").toLowerCase();
+    const hasExplicitIsPad = !!(deviceInfo && Object.prototype.hasOwnProperty.call(deviceInfo, "isPad") && deviceInfo.isPad !== undefined);
+    const hasExplicitIsPhone = !!(deviceInfo && Object.prototype.hasOwnProperty.call(deviceInfo, "isPhone") && deviceInfo.isPhone !== undefined);
+    const isPad = hasExplicitIsPad
+        ? Boolean(readDeviceProp(deviceInfo, "isPad", false))
+        : (hasExplicitIsPhone && Boolean(readDeviceProp(deviceInfo, "isPhone", false)) ? false : Boolean(readDeviceProp(deviceInfo, "isPad", false)));
+    const isPhone = hasExplicitIsPhone
+        ? Boolean(readDeviceProp(deviceInfo, "isPhone", false))
+        : (isPad ? false : Boolean(readDeviceProp(deviceInfo, "isPhone", false)));
+
+    // 1. 显式 Mac
+    if (systemName.includes("mac") || model.includes("mac")) {
+        return "mac";
+    }
+
+    // 2. 明确 iPhone
+    if (isPhone === true || (!isPad && shortSide < 700)) {
+        return "iphone";
+    }
+
+    // 3. Mac 桌面宽屏 / Apple Silicon「为 iPad 设计」识别
+    if (
+        (shortSide >= 780 && aspect >= 1.50) ||
+        (!isPad && shortSide >= 720 && aspect >= 1.45) ||
+        shortSide >= 1200
+    ) {
+        return "mac";
+    }
+
+    // 4. 其余大屏一律按 iPad 处理
+    return "ipad";
+}
+
+// 纯实时公式计算组件尺寸（pt，零静态表查表）。
+function computeDynamicWidgetSize(family, platform, screenSize, deviceInfo) {
+    const fam = normalizeWidgetFamily(family);
+    const screen = resolveScreenSize(screenSize);
+    const shortSide = Math.min(screen.width, screen.height);
+    const resolvedPlatform = platform || detectDevicePlatform(screen, deviceInfo);
+
+    if (resolvedPlatform === "mac") {
+        const spec = MAC_WIDGET_SIZE[fam] || MAC_WIDGET_SIZE.medium;
+        return { w: spec.width, h: spec.height };
+    }
+
+    if (resolvedPlatform === "ipad") {
+        const baseW = Math.round(clamp(shortSide * 0.35, 260, 412));
+        if (fam === "small") {
+            const side = Math.round(clamp(baseW * 0.48, 124, 180));
+            return { w: side, h: side };
+        }
+        if (fam === "medium") {
+            return { w: baseW, h: Math.round(clamp(baseW * 0.47, 134, 182)) };
+        }
+        if (fam === "extraLarge") {
+            return {
+                w: Math.round(clamp(baseW * 2.08, 540, 840)),
+                h: Math.round(clamp(baseW * 1.12, 296, 420)),
+            };
+        }
+        return { w: baseW, h: Math.round(clamp(baseW * 1.12, 296, 420)) };
+    }
+
+    // iPhone 纯公式计算，贴合历代 iPhone 苹果 HIG 比例
+    const mediumW = Math.round(clamp(shortSide * 0.865, 288, 378));
+    const largeW = Math.round(clamp(shortSide * 0.90, 292, 394));
+    const smallSize = Math.round(clamp(mediumW * 0.468, 140, 178));
+    if (fam === "small") {
+        return { w: smallSize, h: smallSize };
+    }
+    if (fam === "medium") {
+        return { w: mediumW, h: smallSize };
+    }
+    return { w: largeW, h: Math.round(clamp(largeW * 1.055, 310, 412)) };
+}
+
+// 统一实时尺寸入口（零查表）。
+function getWidgetSize(family, screenOrDevice, maybeDevice) {
+    const { screenSize, deviceInfo } = resolveScreenAndDevice(screenOrDevice, maybeDevice);
+    const platform = detectDevicePlatform(screenSize, deviceInfo);
+    const size = computeDynamicWidgetSize(family, platform, screenSize, deviceInfo);
+    return { w: size.w, h: size.h, width: size.w, height: size.h, platform };
+}
+
+// 计算当前组件布局尺寸（长条宽高、绘制倍率、平台与组件总宽）。
+function getLayoutMetrics(familyOrLargeMode, screenOrDevice, maybeDevice) {
+    const { screenSize, deviceInfo } = resolveScreenAndDevice(screenOrDevice, maybeDevice);
+    const family = resolveFamilyArg(familyOrLargeMode);
+    const largeMode = family === "large" || family === "extraLarge";
+    const platform = detectDevicePlatform(screenSize, deviceInfo);
+    const size = computeDynamicWidgetSize(family, platform, screenSize, deviceInfo);
+    const contentWidth = Math.max(220, size.w - WIDGET_PADDING.left - WIDGET_PADDING.right);
     const renderedBarWidth = Math.round(
         clamp(contentWidth - TARGET_OUTER_SIDE_MARGIN * 2, 220, contentWidth)
     );
     return {
+        platform,
+        family,
+        widgetWidth: size.w,
+        widgetHeight: size.h,
         renderedBarWidth,
         barWidth: renderedBarWidth * 2,
         barHeight: largeMode ? TUNE.timeline.baseHeightLarge : TUNE.timeline.baseHeightMedium,
@@ -1193,40 +1349,23 @@ function getLayoutMetrics(largeMode) {
 }
 
 // 计算当前机型下 widget 的可用内容宽度。
-function getWidgetContentWidth(largeMode) {
-    const widgetWidth = getWidgetWidthByDevice(largeMode);
-    const runtimePadding = getRuntimeWidgetPadding();
-    if (widgetWidth > 0) {
-        return widgetWidth - runtimePadding.left - runtimePadding.right;
-    }
-    return getAdaptiveTimelineWidthFallback(largeMode);
+function getWidgetContentWidth(familyOrLargeMode, screenOrDevice, maybeDevice) {
+    const { screenSize, deviceInfo } = resolveScreenAndDevice(screenOrDevice, maybeDevice);
+    const widgetWidth = getWidgetWidthByDevice(familyOrLargeMode, screenSize, deviceInfo);
+    return Math.max(220, widgetWidth - WIDGET_PADDING.left - WIDGET_PADDING.right);
 }
 
-// 根据设备分辨率映射出 Medium/Large 组件宽度。
-function getWidgetWidthByDevice(largeMode) {
-    const screen = typeof Device !== "undefined" && Device.screenSize ? Device.screenSize() : { width: 393, height: 852 };
-    const w = Math.min(screen.width, screen.height);
-    const h = Math.max(screen.width, screen.height);
-    const key = `${w}x${h}`;
-    const entry = IOS_WIDGET_SIZE_MAP[key];
-    if (!entry) return 0;
-    return largeMode ? entry.large : entry.medium;
+// 根据实时设备平台与屏幕尺寸计算组件宽度（零静态表查表）。
+function getWidgetWidthByDevice(familyOrLargeMode, screenOrDevice, maybeDevice) {
+    const { screenSize, deviceInfo } = resolveScreenAndDevice(screenOrDevice, maybeDevice);
+    const family = resolveFamilyArg(familyOrLargeMode);
+    const platform = detectDevicePlatform(screenSize, deviceInfo);
+    return computeDynamicWidgetSize(family, platform, screenSize, deviceInfo).w;
 }
 
-// 映射缺失时的兜底宽度估算。
-function getAdaptiveTimelineWidthFallback(largeMode) {
-    const screen = typeof Device !== "undefined" && Device.screenSize ? Device.screenSize() : { width: 393, height: 852 };
-    const runtimePadding = getRuntimeWidgetPadding();
-    const shortEdge = Math.min(screen.width, screen.height);
-    // 通用兜底公式（未知机型）：
-    // - 手机：medium≈0.86*短边, large≈0.901*短边
-    // - 平板/桌面：medium≈0.35*短边, large≈0.372*短边
-    const isPadLike = shortEdge >= 700;
-    const ratio = isPadLike
-        ? (largeMode ? 0.372 : 0.35)
-        : (largeMode ? 0.901 : 0.86);
-    const widgetWidth = Math.round(shortEdge * ratio);
-    return Math.max(220, widgetWidth - runtimePadding.left - runtimePadding.right);
+// 保留兼容导出：与纯实时动态宽度计算保持一致。
+function getAdaptiveTimelineWidthFallback(familyOrLargeMode, screenOrDevice, maybeDevice) {
+    return getWidgetContentWidth(familyOrLargeMode, screenOrDevice, maybeDevice);
 }
 
 // 渲染 large 组件底部 7 日居中预报区（完整保留 41cf85b 排版结构）。
@@ -1235,6 +1374,10 @@ function buildDaily(container, weather, layout, theme = THEME) {
     const source = Array.isArray(weather.daily) ? weather.daily.slice(0, 8) : [];
     if (source.length === 0) return;
     const contentWidth = Math.max(1, layout.renderedBarWidth);
+    const widgetWidth = layout && Number.isFinite(layout.widgetWidth)
+        ? layout.widgetWidth
+        : contentWidth + TARGET_OUTER_SIDE_MARGIN * 2;
+    const narrowScale = widgetWidth < 338 ? clamp(widgetWidth / 338, 0.72, 1) : 1;
 
     const align = container.addStack();
     align.layoutHorizontally();
@@ -1264,12 +1407,12 @@ function buildDaily(container, weather, layout, theme = THEME) {
         return gapBase + add;
     });
 
-    const scale = clamp(Math.min(...colWidths) / designColWidth, 0.72, 1.18);
+    const scale = clamp((Math.min(...colWidths) / designColWidth) * narrowScale, 0.70, 1.18);
     const dayFont = Math.round(TUNE.daily.dayFontBase * scale);
     const hiFont = Math.round(TUNE.daily.hiFontBase * scale * 1.12);
     const lowFont = Math.round(TUNE.daily.lowFontBase * scale);
-    const iconW = Math.round(TUNE.daily.iconWBase * scale);
-    const iconH = Math.round(TUNE.daily.iconHBase * scale);
+    const iconW = Math.min(colWidth, Math.round(TUNE.daily.iconWBase * scale));
+    const iconH = Math.round(TUNE.daily.iconHBase * (iconW / TUNE.daily.iconWBase));
     const colHeight = Math.round(130 * scale);
     const topGap = Math.max(1, Math.round(2 * scale));
     const rowW = Math.max(1, colWidth);
@@ -1912,16 +2055,22 @@ async function fetchQWeatherData(resolvedLoc) {
     checkApiResponse(hourlyRaw, "24h", r => Array.isArray(r.hourly));
     checkApiResponse(dailyRaw, "7d", r => Array.isArray(r.daily));
 
-    let finalName = name;
+    let geoName = "";
     if (
-        (!finalName || finalName === "当前位置") &&
         geoRaw &&
         String(geoRaw.code) === "200" &&
         Array.isArray(geoRaw.location) &&
         geoRaw.location.length > 0
     ) {
         const g = geoRaw.location[0];
-        finalName = g.name || g.adm2 || g.adm1 || finalName;
+        geoName = String(g.name || g.adm2 || g.adm1 || "").trim();
+    }
+
+    let finalName = String(name || "").trim();
+    if (location.fromGPS && location.hasFreshName === false) {
+        finalName = geoName || String(location.fallbackName || "").trim() || finalName || "当前位置";
+    } else if (!finalName || finalName === "当前位置") {
+        finalName = geoName || String(location.fallbackName || "").trim() || finalName || "当前位置";
     }
 
     if (location.fromGPS && finalName && finalName !== "当前位置") {
@@ -2090,16 +2239,22 @@ async function resolveLocation() {
                 }
 
                 const prev = readJsonFile(LAST_LOCATION_FILENAME);
-                const finalName = String(displayName || (prev && prev.name) || "当前位置");
-                writeJsonFile(LAST_LOCATION_FILENAME, {
-                    name: finalName,
-                    latitude: loc.latitude,
-                    longitude: loc.longitude,
-                    timestamp: Date.now(),
-                });
+                const prevName = prev && prev.name ? String(prev.name).trim() : "";
+                const freshName = String(displayName || "").trim();
+                const hasFreshName = Boolean(freshName);
+                if (hasFreshName) {
+                    writeJsonFile(LAST_LOCATION_FILENAME, {
+                        name: freshName,
+                        latitude: loc.latitude,
+                        longitude: loc.longitude,
+                        timestamp: Date.now(),
+                    });
+                }
 
                 return {
-                    name: finalName,
+                    name: freshName,
+                    fallbackName: prevName,
+                    hasFreshName,
                     latitude: loc.latitude,
                     longitude: loc.longitude,
                     locationReliable: true,
@@ -2455,13 +2610,18 @@ function normalizeWeatherData(weather) {
     return safe;
 }
 
-// 规范化小时温度数组长度与数值格式。
+// 规范化小时温度数组长度与数值格式（防止 null/非数值污染导致 NaN）。
 function normalizeHourlyTemps(hourlyTemps, length, fallbackTemp) {
-    const fill = Number.isFinite(fallbackTemp) ? Math.round(fallbackTemp) : SAMPLE_DATA.currentTemp;
+    const isValidNumeric = (val) => {
+        if (val === null || val === undefined || typeof val === "boolean") return false;
+        if (typeof val === "string" && val.trim() === "") return false;
+        return Number.isFinite(Number(val));
+    };
+    const fill = isValidNumeric(fallbackTemp) ? Math.round(Number(fallbackTemp)) : SAMPLE_DATA.currentTemp;
     if (!Array.isArray(hourlyTemps) || hourlyTemps.length < length) {
         return Array.from({ length }, () => fill);
     }
-    return hourlyTemps.slice(0, length).map(v => Math.round(v));
+    return hourlyTemps.slice(0, length).map(v => (isValidNumeric(v) ? Math.round(Number(v)) : fill));
 }
 
 // 规范化日预报数组（支持全 11 类，未知天气兜底为 "cloudy"）。
@@ -2593,31 +2753,43 @@ async function main() {
 
             if (!shouldStopRender) {
                 const widget = new ListWidget();
-                const family = (typeof config !== "undefined" && config.widgetFamily) || "medium";
+                const rawFamily = (typeof config !== "undefined" && config.widgetFamily) || "medium";
+                const family = normalizeWidgetFamily(rawFamily);
 
                 if (family === "small") {
+                    const smallSize = getWidgetSize("small");
+                    if (!runsInWidget || isDevBranch()) {
+                        console.log(
+                            `[weather-widget-qweather] platform=${smallSize.platform} family=${family} size=${smallSize.w}x${smallSize.h}`
+                        );
+                    }
                     buildSmallWidget(widget, data, THEME);
                 } else {
-                    const isLarge = family === "large";
-                    const layout = getLayoutMetrics(isLarge);
+                    const isLarge = family === "large" || family === "extraLarge";
+                    const layout = getLayoutMetrics(family);
+                    if (!runsInWidget || isDevBranch()) {
+                        console.log(
+                            `[weather-widget-qweather] platform=${layout.platform} family=${family} size=${layout.widgetWidth}x${layout.widgetHeight}`
+                        );
+                    }
+                    const narrowScale = layout.widgetWidth < 338 ? clamp(layout.widgetWidth / 338, 0.72, 1) : 1;
                     applyWidgetBackground(widget, family, layout, THEME);
-                    const runtimePadding = getRuntimeWidgetPadding();
                     widget.setPadding(
-                        runtimePadding.top,
-                        runtimePadding.left,
-                        runtimePadding.bottom,
-                        runtimePadding.right
+                        WIDGET_PADDING.top,
+                        WIDGET_PADDING.left,
+                        WIDGET_PADDING.bottom,
+                        WIDGET_PADDING.right
                     );
 
                     const mainStack = widget.addStack();
                     mainStack.layoutVertically();
 
                     buildHeader(mainStack, data, isLarge, layout, THEME);
-                    mainStack.addSpacer(isLarge ? 16 : 10);
+                    mainStack.addSpacer(narrowScale < 1 ? Math.round((isLarge ? 16 : 10) * narrowScale) : (isLarge ? 16 : 10));
                     buildTimeline(mainStack, data, isLarge, layout, THEME);
 
                     if (isLarge) {
-                        mainStack.addSpacer(18);
+                        mainStack.addSpacer(narrowScale < 1 ? Math.round(18 * narrowScale) : 18);
                         buildDaily(mainStack, data, layout, THEME);
                     }
                 }
@@ -2625,7 +2797,9 @@ async function main() {
                 if (!runsInWidget) {
                     if (family === "small" && typeof widget.presentSmall === "function") {
                         await widget.presentSmall();
-                    } else if (family === "large" && typeof widget.presentLarge === "function") {
+                    } else if (family === "extraLarge" && typeof widget.presentExtraLarge === "function") {
+                        await widget.presentExtraLarge();
+                    } else if ((family === "large" || family === "extraLarge") && typeof widget.presentLarge === "function") {
                         await widget.presentLarge();
                     } else if (typeof widget.presentMedium === "function") {
                         await widget.presentMedium();
@@ -2671,7 +2845,6 @@ function shouldAutoRunScript({ isNodeProcess, hasScript, hasModule, moduleFilena
 const EXPORTED_API = {
     QWEATHER_SIGNUP_URL,
     WIDGET_PADDING,
-    EXTRA_WIDGET_PADDING,
     TARGET_OUTER_SIDE_MARGIN,
     CACHE_FILENAME,
     LAST_LOCATION_FILENAME,
@@ -2679,7 +2852,8 @@ const EXPORTED_API = {
     BG_SPECKLE_VERSION,
     BG_PAPER_GRAIN_LIGHT,
     BG_PAPER_GRAIN_DARK,
-    IOS_WIDGET_SIZE_MAP,
+    ENABLE_STATIC_SIZE_MAP,
+    MAC_WIDGET_SIZE,
     TUNE,
     VALID_CONDITIONS,
     CONFIG,
@@ -2687,6 +2861,10 @@ const EXPORTED_API = {
     IS_DEV_BRANCH,
     buildTheme,
     detectDarkMode,
+    normalizeWidgetFamily,
+    detectDevicePlatform,
+    computeDynamicWidgetSize,
+    getWidgetSize,
     getPaperGrainConfig,
     getSpeckleCacheFilename,
     hash2d,
@@ -2705,7 +2883,6 @@ const EXPORTED_API = {
     applyRuntimeSecrets,
     getRuntimeParam,
     getRuntimeState,
-    getRuntimeWidgetPadding,
     getRuntimeBranchName,
     isDevBranch,
     isCredentialConfigError,
