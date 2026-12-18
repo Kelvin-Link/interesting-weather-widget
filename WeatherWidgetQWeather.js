@@ -6,8 +6,113 @@ const WIDGET_PADDING = { top: 30, left: 0, bottom: 16, right: 0 };
 const TARGET_OUTER_SIDE_MARGIN = 18; // 从 widget 外边缘到长条的总边距（pt）
 const CACHE_FILENAME = "weather-widget-cache-qweather.json";
 const LAST_LOCATION_FILENAME = "weather-widget-last-location-qweather.json";
+const SETTINGS_FILENAME = "weather-widget-qweather-settings.json";
 const LOCATION_TIMEOUT_SECONDS = 5.5;
 const BG_SPECKLE_VERSION = "v5";
+
+const DEFAULT_USER_SETTINGS = Object.freeze({
+    appearanceMode: "system",      // "system" | "light" | "dark"
+    lightThemeId: "amber",         // "amber" | "gray" | "blue" | "custom"
+    customBgHex: "",               // validated "#RRGGBB" when lightThemeId === "custom"
+    enableSpeckleTexture: true,    // boolean
+    cacheMode: "minutes",          // "minutes" | "hourly"
+    tempUnit: "C",                 // "C" | "F"
+});
+
+const THEME_PRESETS = Object.freeze({
+    amber: Object.freeze({
+        id: "amber",
+        cacheKey: "light",
+        isDark: false,
+        isLightThemeOption: true,
+        label: "暖阳黄",
+        bgHex: "#FCB200",
+        tempAccent: "#1C130C",
+        textPrimary: "#1C130C",
+        textSecondary: "#AF7A10",
+        timelineBase: "#AB6201",
+        timelineRain: "#39AEE8",
+        timelineNight: "#393939",
+        timelineNightText: "#FEFFF8",
+        timelineNightDark: "#1E160E",
+        timelineNightLight: "#4A423B",
+        timelineDayDark: "#8E4E00",
+        timelineDayLight: "#B77712",
+        iconCloudHex: "#1D0B00",
+        iconCloudSecondaryHex: "#5A3306",
+        iconSunHex: "#FEFFF8",
+        iconRainHex: "#3FC4FF",
+    }),
+    dark: Object.freeze({
+        id: "dark",
+        cacheKey: "dark",
+        isDark: true,
+        isLightThemeOption: false,
+        label: "深灰夜色",
+        bgHex: "#2E3238",
+        tempAccent: "#FFC21A",
+        textPrimary: "#F4F6F8",
+        textSecondary: "#8B9098",
+        timelineBase: "#945400",
+        timelineRain: "#39AEE8",
+        timelineNight: "#3A3F47",
+        timelineNightText: "#FEFFF8",
+        timelineNightDark: "#2A2E35",
+        timelineNightLight: "#666D78",
+        timelineDayDark: "#7A4500",
+        timelineDayLight: "#A8670E",
+        iconCloudHex: "#FCB200",
+        iconCloudSecondaryHex: "#9C6A00",
+        iconSunHex: "#FEFFF8",
+        iconRainHex: "#39AEE8",
+    }),
+    gray: Object.freeze({
+        id: "gray",
+        cacheKey: "gray",
+        isDark: false,
+        isLightThemeOption: true,
+        label: "极简雾灰",
+        bgHex: "#E3E3E3",
+        tempAccent: "#3D3D3D",
+        textPrimary: "#3D3D3D",
+        textSecondary: "#8C8C8C",
+        timelineBase: "#C9C9C9",
+        timelineRain: "#6DA9D6",
+        timelineNight: "#4A4A4A",
+        timelineNightText: "#F5F5F5",
+        timelineNightDark: "#2E2E2E",
+        timelineNightLight: "#727272",
+        timelineDayDark: "#6E6E6E",
+        timelineDayLight: "#B3B3B3",
+        iconCloudHex: "#3D3D3D",
+        iconCloudSecondaryHex: "#7A7A7A",
+        iconSunHex: "#A5A5A5",
+        iconRainHex: "#949494",
+    }),
+    blue: Object.freeze({
+        id: "blue",
+        cacheKey: "blue",
+        isDark: true,
+        isLightThemeOption: true,
+        label: "深海藏青",
+        bgHex: "#204680",
+        tempAccent: "#F8E060",
+        textPrimary: "#FCFCFC",
+        textSecondary: "#889DBB",
+        timelineBase: "#1A3C70",
+        timelineRain: "#39AEE8",
+        timelineNight: "#143060",
+        timelineNightText: "#FCFCFC",
+        timelineNightDark: "#0E244A",
+        timelineNightLight: "#2E4F82",
+        timelineDayDark: "#122E5C",
+        timelineDayLight: "#3F66A3",
+        iconCloudHex: "#FCFCFC",
+        iconCloudSecondaryHex: "#B8C9E1",
+        iconSunHex: "#F8E060",
+        iconRainHex: "#3FC4FF",
+    }),
+});
 
 // 实验开关：当前已屏蔽静态尺寸表查表逻辑，100% 依赖实时 Device.* 数值动态计算。
 const ENABLE_STATIC_SIZE_MAP = false;
@@ -89,59 +194,173 @@ function detectDarkMode() {
 let IS_DARK_MODE = detectDarkMode();
 let THEME = buildTheme(IS_DARK_MODE);
 
-function buildTheme(isDark) {
-    if (!isDark) {
-        return {
-            isDark: false,
-            bgHex: "#FCB200",
-            bg: makeColor("#FCB200"),
-            tempAccent: makeColor("#1C130C"),
-            textPrimary: makeColor("#1C130C"),
-            textSecondary: makeColor("#AF7A10"),
-            timelineBase: makeColor("#AB6201"),
-            timelineRain: makeColor("#39AEE8"),
-            timelineNight: makeColor("#393939"),
-            timelineNightText: makeColor("#FEFFF8"),
-            timelineNightDark: "#1E160E",
-            timelineNightLight: "#4A423B",
-            timelineDayDark: "#8E4E00",
-            timelineDayLight: "#B77712",
-            iconCloudHex: "#1D0B00",
-            iconCloudSecondaryHex: "#5A3306",
-            iconSunHex: "#FEFFF8",
+function normalizeHexColor(raw) {
+    if (typeof raw !== "string") return "";
+    const trimmed = raw.trim();
+    if (!trimmed) return "";
+    const match = trimmed.match(/^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/);
+    if (!match) return "";
+    let hex = match[1].toUpperCase();
+    if (hex.length === 3) {
+        hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
+    }
+    return `#${hex}`;
+}
+
+function sanitizeUserSettings(raw) {
+    const src = raw && typeof raw === "object" ? raw : {};
+    const appearanceMode = ["system", "light", "dark"].includes(src.appearanceMode)
+        ? src.appearanceMode
+        : DEFAULT_USER_SETTINGS.appearanceMode;
+    const lightThemeId = ["amber", "gray", "blue", "custom"].includes(src.lightThemeId)
+        ? src.lightThemeId
+        : DEFAULT_USER_SETTINGS.lightThemeId;
+    const customBgHex = normalizeHexColor(src.customBgHex);
+    const enableSpeckleTexture = typeof src.enableSpeckleTexture === "boolean"
+        ? src.enableSpeckleTexture
+        : DEFAULT_USER_SETTINGS.enableSpeckleTexture;
+    const cacheMode = ["minutes", "hourly"].includes(src.cacheMode)
+        ? src.cacheMode
+        : DEFAULT_USER_SETTINGS.cacheMode;
+    const tempUnit = ["C", "F"].includes(src.tempUnit)
+        ? src.tempUnit
+        : DEFAULT_USER_SETTINGS.tempUnit;
+
+    return {
+        appearanceMode,
+        lightThemeId,
+        customBgHex,
+        enableSpeckleTexture,
+        cacheMode,
+        tempUnit,
+    };
+}
+
+function readUserSettings() {
+    return sanitizeUserSettings(readJsonFile(SETTINGS_FILENAME));
+}
+
+function writeUserSettings(settings) {
+    const clean = sanitizeUserSettings(settings);
+    writeJsonFile(SETTINGS_FILENAME, clean);
+    return clean;
+}
+
+function materializeTheme(spec) {
+    return {
+        id: spec.id,
+        cacheKey: spec.cacheKey,
+        label: spec.label,
+        isDark: Boolean(spec.isDark),
+        isLightThemeOption: Boolean(spec.isLightThemeOption),
+        bgHex: spec.bgHex,
+        bg: makeColor(spec.bgHex),
+        tempAccent: makeColor(spec.tempAccent),
+        textPrimary: makeColor(spec.textPrimary),
+        textSecondary: makeColor(spec.textSecondary),
+        timelineBase: makeColor(spec.timelineBase),
+        timelineRain: makeColor(spec.timelineRain),
+        timelineNight: makeColor(spec.timelineNight),
+        timelineNightText: makeColor(spec.timelineNightText),
+        timelineNightDark: spec.timelineNightDark,
+        timelineNightLight: spec.timelineNightLight,
+        timelineDayDark: spec.timelineDayDark,
+        timelineDayLight: spec.timelineDayLight,
+        iconCloudHex: spec.iconCloudHex,
+        iconCloudSecondaryHex: spec.iconCloudSecondaryHex,
+        iconSunHex: spec.iconSunHex,
+        iconRainHex: spec.iconRainHex,
+        iconCloud: makeColor(spec.iconCloudHex),
+        iconCloudSecondary: makeColor(spec.iconCloudSecondaryHex),
+        iconSun: makeColor(spec.iconSunHex),
+        iconRain: makeColor(spec.iconRainHex),
+    };
+}
+
+function buildCustomTheme(hex) {
+    const norm = normalizeHexColor(hex);
+    if (!norm) return buildTheme(false);
+
+    const { r, g, b } = hexToRgb(norm);
+    const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+    const isBgDark = luminance < 0.52;
+
+    if (isBgDark) {
+        return materializeTheme({
+            id: "custom",
+            cacheKey: `custom-${norm.slice(1).toLowerCase()}`,
+            isDark: true,
+            isLightThemeOption: true,
+            label: "自定义颜色",
+            bgHex: norm,
+            tempAccent: "#F8E060",
+            textPrimary: "#FFFFFF",
+            textSecondary: blendHex(norm, "#FFFFFF", 0.55),
+            timelineBase: blendHex(norm, "#1C130C", 0.24),
+            timelineRain: "#39AEE8",
+            timelineNight: blendHex(norm, "#1C130C", 0.38),
+            timelineNightText: "#FFFFFF",
+            timelineNightDark: blendHex(norm, "#1C130C", 0.52),
+            timelineNightLight: blendHex(norm, "#FFFFFF", 0.16),
+            timelineDayDark: blendHex(norm, "#1C130C", 0.32),
+            timelineDayLight: blendHex(norm, "#FFFFFF", 0.22),
+            iconCloudHex: "#FFFFFF",
+            iconCloudSecondaryHex: blendHex(norm, "#FFFFFF", 0.64),
+            iconSunHex: "#F8E060",
             iconRainHex: "#3FC4FF",
-            iconCloud: makeColor("#1D0B00"),
-            iconCloudSecondary: makeColor("#5A3306"),
-            iconSun: makeColor("#FEFFF8"),
-            iconRain: makeColor("#3FC4FF"),
-        };
+        });
     }
 
-    // 夜间仅换配色，不改字体与图标结构。
-    return {
-        isDark: true,
-        bgHex: "#2E3238",
-        bg: makeColor("#2E3238"),
-        tempAccent: makeColor("#FFC21A"),
-        textPrimary: makeColor("#F4F6F8"),
-        textSecondary: makeColor("#8B9098"),
-        timelineBase: makeColor("#945400"),
-        timelineRain: makeColor("#39AEE8"),
-        timelineNight: makeColor("#3A3F47"),
-        timelineNightText: makeColor("#FEFFF8"),
-        timelineNightDark: "#2A2E35",
-        timelineNightLight: "#666D78",
-        timelineDayDark: "#7A4500",
-        timelineDayLight: "#A8670E",
-        iconCloudHex: "#FCB200",
-        iconCloudSecondaryHex: "#9C6A00",
-        iconSunHex: "#FEFFF8",
+    return materializeTheme({
+        id: "custom",
+        cacheKey: `custom-${norm.slice(1).toLowerCase()}`,
+        isDark: false,
+        isLightThemeOption: true,
+        label: "自定义颜色",
+        bgHex: norm,
+        tempAccent: "#1C130C",
+        textPrimary: "#1C130C",
+        textSecondary: blendHex(norm, "#1C130C", 0.48),
+        timelineBase: blendHex(norm, "#1C130C", 0.22),
+        timelineRain: "#39AEE8",
+        timelineNight: blendHex(norm, "#1C130C", 0.72),
+        timelineNightText: "#FEFFF8",
+        timelineNightDark: blendHex(norm, "#1C130C", 0.85),
+        timelineNightLight: blendHex(norm, "#1C130C", 0.58),
+        timelineDayDark: blendHex(norm, "#1C130C", 0.52),
+        timelineDayLight: blendHex(norm, "#1C130C", 0.26),
+        iconCloudHex: "#1C130C",
+        iconCloudSecondaryHex: blendHex(norm, "#1C130C", 0.64),
+        iconSunHex: luminance > 0.82 ? "#9E9E9E" : "#FEFFF8",
         iconRainHex: "#39AEE8",
-        iconCloud: makeColor("#FCB200"),
-        iconCloudSecondary: makeColor("#9C6A00"),
-        iconSun: makeColor("#FEFFF8"),
-        iconRain: makeColor("#39AEE8"),
-    };
+    });
+}
+
+function buildTheme(isDark, options) {
+    if (options && options.themeId) {
+        const themeId = String(options.themeId).trim().toLowerCase();
+        if (themeId === "custom") {
+            return buildCustomTheme(options.customBgHex);
+        }
+        if (Object.prototype.hasOwnProperty.call(THEME_PRESETS, themeId)) {
+            return materializeTheme(THEME_PRESETS[themeId]);
+        }
+    }
+    return materializeTheme(isDark ? THEME_PRESETS.dark : THEME_PRESETS.amber);
+}
+
+function resolveActiveTheme(settings, systemIsDark = false) {
+    const clean = sanitizeUserSettings(settings);
+    if (clean.appearanceMode === "dark") {
+        return buildTheme(true);
+    }
+    if (clean.appearanceMode === "system" && systemIsDark) {
+        return buildTheme(true);
+    }
+    return buildTheme(false, {
+        themeId: clean.lightThemeId,
+        customBgHex: clean.customBgHex,
+    });
 }
 
 // 可调参数统一放在顶部，便于手动微调。
@@ -515,13 +734,62 @@ async function confirmOpenSignup(message) {
     return idx === 0;
 }
 
-// ===== v5 细腻哑光纸纹背景引擎（Light & Dark 双模式） =====
-function getPaperGrainConfig(isDark) {
-    return isDark ? BG_PAPER_GRAIN_DARK : BG_PAPER_GRAIN_LIGHT;
+// ===== v5 细腻哑光纸纹背景引擎（多主题自适应） =====
+function getPaperGrainConfig(isDarkOrTheme) {
+    if (typeof isDarkOrTheme === "boolean") {
+        return isDarkOrTheme ? BG_PAPER_GRAIN_DARK : BG_PAPER_GRAIN_LIGHT;
+    }
+    if (typeof isDarkOrTheme === "string") {
+        const key = isDarkOrTheme.trim().toLowerCase();
+        if (key === "amber" || key === "light") return BG_PAPER_GRAIN_LIGHT;
+        if (key === "dark") return BG_PAPER_GRAIN_DARK;
+        if (Object.prototype.hasOwnProperty.call(THEME_PRESETS, key)) {
+            return getPaperGrainConfig(THEME_PRESETS[key]);
+        }
+        return BG_PAPER_GRAIN_LIGHT;
+    }
+    if (isDarkOrTheme && typeof isDarkOrTheme === "object") {
+        const id = String(isDarkOrTheme.id || "").toLowerCase();
+        const cacheKey = String(isDarkOrTheme.cacheKey || "").toLowerCase();
+        if (id === "amber" || id === "light" || cacheKey === "light") return BG_PAPER_GRAIN_LIGHT;
+        if (id === "dark" || cacheKey === "dark") return BG_PAPER_GRAIN_DARK;
+
+        const bgHex = normalizeHexColor(
+            isDarkOrTheme.bgHex || (isDarkOrTheme.bg && isDarkOrTheme.bg.hex) || ""
+        );
+        if (bgHex) {
+            const { r, g, b } = hexToRgb(bgHex);
+            const isCool = b >= r;
+            const hi = isDarkOrTheme.isDark
+                ? (isCool ? [2.6, 2.9, 3.2] : [2.8, 2.9, 3.0])
+                : (isCool ? [2.4, 2.6, 2.8] : [2.5, 2.6, 2.4]);
+            const sh = isDarkOrTheme.isDark
+                ? (isCool ? [-2.6, -2.9, -3.2] : [-2.8, -2.9, -3.0])
+                : (isCool ? [-2.4, -2.6, -2.8] : [-2.5, -2.6, -2.4]);
+            return {
+                ...BG_PAPER_GRAIN_BASE,
+                baseRgb: [r, g, b],
+                highlightDelta: hi,
+                shadowDelta: sh,
+            };
+        }
+        return isDarkOrTheme.isDark ? BG_PAPER_GRAIN_DARK : BG_PAPER_GRAIN_LIGHT;
+    }
+    return BG_PAPER_GRAIN_LIGHT;
 }
 
-function getSpeckleCacheFilename(width, height, isDark = IS_DARK_MODE) {
-    const mode = isDark ? "dark" : "light";
+function getSpeckleCacheFilename(width, height, isDarkOrTheme = IS_DARK_MODE) {
+    let mode;
+    if (typeof isDarkOrTheme === "boolean") {
+        mode = isDarkOrTheme ? "dark" : "light";
+    } else if (isDarkOrTheme && typeof isDarkOrTheme === "object") {
+        mode = String(isDarkOrTheme.cacheKey || isDarkOrTheme.id || (isDarkOrTheme.isDark ? "dark" : "light"));
+    } else if (typeof isDarkOrTheme === "string" && isDarkOrTheme.trim()) {
+        const raw = isDarkOrTheme.trim().toLowerCase();
+        mode = raw === "amber" ? "light" : raw;
+    } else {
+        mode = isDarkOrTheme ? "dark" : "light";
+    }
     return `weather-widget-bg-${BG_SPECKLE_VERSION}-${mode}-${Math.round(width)}x${Math.round(height)}.png`;
 }
 
@@ -811,11 +1079,10 @@ function makePaperGrainTileImage(cfgOrIsDark = BG_PAPER_GRAIN_LIGHT) {
     }
 }
 
-function makeSpeckledBackgroundImage(width, height, isDark = IS_DARK_MODE) {
+function makeSpeckledBackgroundImage(width, height, isDarkOrTheme = IS_DARK_MODE) {
     const w = Math.max(1, Math.round(width));
     const h = Math.max(1, Math.round(height));
-    const darkFlag = Boolean(isDark);
-    const filename = getSpeckleCacheFilename(w, h, darkFlag);
+    const filename = getSpeckleCacheFilename(w, h, isDarkOrTheme);
 
     if (typeof FileManager !== "undefined") {
         try {
@@ -828,14 +1095,18 @@ function makeSpeckledBackgroundImage(width, height, isDark = IS_DARK_MODE) {
         } catch (_) {}
     }
 
-    const grainCfg = getPaperGrainConfig(darkFlag);
-    const theme = buildTheme(darkFlag);
+    const grainCfg = getPaperGrainConfig(isDarkOrTheme);
+    const theme = isDarkOrTheme && typeof isDarkOrTheme === "object"
+        ? isDarkOrTheme
+        : (typeof isDarkOrTheme === "string"
+            ? buildTheme(isDarkOrTheme === "dark", { themeId: isDarkOrTheme })
+            : buildTheme(Boolean(isDarkOrTheme)));
     const ctx = new DrawContext();
     ctx.size = new Size(w, h);
     ctx.opaque = true;
     ctx.respectScreenScale = true;
 
-    ctx.setFillColor(theme.bg);
+    ctx.setFillColor(theme.bg || makeColor(theme.bgHex));
     ctx.fillRect(new Rect(0, 0, w, h));
 
     const tileImg = makePaperGrainTileImage(grainCfg);
@@ -889,13 +1160,13 @@ function getWidgetBackgroundSize(family, layout, screenOrDevice, maybeDevice) {
     return { width: size.w, height: size.h };
 }
 
-function applyWidgetBackground(widget, family, layout, theme = THEME) {
+function applyWidgetBackground(widget, family, layout, theme = THEME, enableTexture = CONFIG.enableSpeckleTexture) {
     const activeTheme = theme || THEME;
     widget.backgroundColor = activeTheme.bg;
-    if (!CONFIG.enableSpeckleTexture) return;
+    if (!enableTexture) return;
     try {
         const bgSize = getWidgetBackgroundSize(family, layout);
-        const bgImg = makeSpeckledBackgroundImage(bgSize.width, bgSize.height, activeTheme.isDark);
+        const bgImg = makeSpeckledBackgroundImage(bgSize.width, bgSize.height, activeTheme);
         if (bgImg) {
             widget.backgroundImage = bgImg;
         }
@@ -982,12 +1253,12 @@ function buildHeader(container, weather, largeMode, layout, theme = THEME) {
 }
 
 // 渲染 small 小尺寸小组件（紧凑布局，含纹理背景）。
-function buildSmallWidget(widget, weather, theme = THEME) {
+function buildSmallWidget(widget, weather, theme = THEME, enableTexture = CONFIG.enableSpeckleTexture) {
     const activeTheme = theme || THEME;
     const bgSize = getWidgetBackgroundSize("small", null);
     const widthScale = clamp(bgSize.width / 158, 0.84, 1.12);
     const pad = Math.round(clamp(14 * widthScale, 10, 16));
-    applyWidgetBackground(widget, "small", null, activeTheme);
+    applyWidgetBackground(widget, "small", null, activeTheme, enableTexture);
     widget.setPadding(pad, pad, pad, pad);
 
     const root = widget.addStack();
@@ -1976,8 +2247,12 @@ function createQWeatherRequest(url, token, key) {
 }
 
 // 获取天气数据：实时并发接口 + 按位置隔离缓存 + 弱网降级回退。
-async function getWeatherData() {
+async function getWeatherData(options = {}) {
     if (!CONFIG.useLiveData) return prepareWeatherData(SAMPLE_DATA, "sample:no_live_data");
+
+    const opts = options && typeof options === "object" ? options : {};
+    const forceRefresh = Boolean(opts.forceRefresh);
+    const cacheMode = opts.cacheMode === "hourly" ? "hourly" : "minutes";
 
     const loc = await resolveLocation();
     const locationKey = `${Number(loc.longitude).toFixed(2)},${Number(loc.latitude).toFixed(2)}`;
@@ -1986,10 +2261,19 @@ async function getWeatherData() {
     const cacheHourKey = cache && typeof cache.hourKey === "string" ? cache.hourKey : null;
     const cacheLocMatch = !cache || !cache.locationKey || cache.locationKey === locationKey;
 
+    const maxAgeMs = Math.max(0, Number(CONFIG.cacheMinutes) || 20) * 60 * 1000;
+    const ageMs = cache && Number.isFinite(cache.timestamp) && cache.timestamp > 0
+        ? Date.now() - cache.timestamp
+        : Infinity;
+    const isCacheFresh = cacheMode === "hourly"
+        ? cacheHourKey === currentHourKey
+        : (ageMs >= 0 && ageMs < maxAgeMs);
+
     if (
+        !forceRefresh &&
         cache &&
         cache.data &&
-        cacheHourKey === currentHourKey &&
+        isCacheFresh &&
         cacheLocMatch &&
         isReliableLocationData(cache.data)
     ) {
@@ -2700,6 +2984,538 @@ function clamp(value, min, max) {
     return Math.max(min, Math.min(max, value));
 }
 
+// ===== 温度单位换算（不修改缓存中的摄氏度原始对象） =====
+function convertTempValue(value, unit = "C") {
+    if (value === null || value === undefined || typeof value === "boolean") return value;
+    if (typeof value === "string" && value.trim() === "") return value;
+    const num = Number(value);
+    if (!Number.isFinite(num)) return value;
+    if (String(unit || "C").toUpperCase() === "F") {
+        return Math.round((num * 9) / 5 + 32);
+    }
+    return Math.round(num);
+}
+
+function applyTempUnitToWeatherData(weather, unit = "C") {
+    if (!weather || typeof weather !== "object") return weather;
+    const targetUnit = String(unit || "C").toUpperCase() === "F" ? "F" : "C";
+    if (targetUnit === "C") {
+        return weather;
+    }
+
+    const cloned = { ...weather };
+    cloned.currentTemp = convertTempValue(weather.currentTemp, "F");
+    if (Object.prototype.hasOwnProperty.call(weather, "high")) {
+        cloned.high = convertTempValue(weather.high, "F");
+    }
+    if (Object.prototype.hasOwnProperty.call(weather, "low")) {
+        cloned.low = convertTempValue(weather.low, "F");
+    }
+    if (Array.isArray(weather.hourlyTemps)) {
+        cloned.hourlyTemps = weather.hourlyTemps.map(v => convertTempValue(v, "F"));
+    }
+    if (Array.isArray(weather.daily)) {
+        cloned.daily = weather.daily.map(item => {
+            if (!item || typeof item !== "object") return item;
+            const next = { ...item };
+            for (const field of ["high", "low", "tempMax", "tempMin"]) {
+                if (!Object.prototype.hasOwnProperty.call(item, field)) continue;
+                const conv = convertTempValue(item[field], "F");
+                if (Number.isFinite(conv)) {
+                    next[field] = typeof item[field] === "string" ? String(conv) : conv;
+                } else {
+                    next[field] = item[field];
+                }
+            }
+            return next;
+        });
+    }
+    return cloned;
+}
+
+// ===== 渲染入口、预览与原生设置菜单 =====
+function renderWeatherWidget(family, data, theme = THEME, enableTexture = CONFIG.enableSpeckleTexture, options = {}) {
+    const activeTheme = theme || THEME;
+    const opts = options && typeof options === "object" ? options : {};
+    const fam = normalizeWidgetFamily(family);
+    const displayData = opts.tempUnit ? applyTempUnitToWeatherData(data, opts.tempUnit) : data;
+    const widget = new ListWidget();
+
+    if (fam === "small") {
+        const smallSize = getWidgetSize("small");
+        if (opts.logMetrics) {
+            console.log(
+                `[weather-widget-qweather] platform=${smallSize.platform} family=${fam} size=${smallSize.w}x${smallSize.h}`
+            );
+        }
+        buildSmallWidget(widget, displayData, activeTheme, enableTexture);
+    } else {
+        const isLarge = fam === "large" || fam === "extraLarge";
+        const layout = getLayoutMetrics(fam);
+        if (opts.logMetrics) {
+            console.log(
+                `[weather-widget-qweather] platform=${layout.platform} family=${fam} size=${layout.widgetWidth}x${layout.widgetHeight}`
+            );
+        }
+        const narrowScale = layout.widgetWidth < 338 ? clamp(layout.widgetWidth / 338, 0.72, 1) : 1;
+        applyWidgetBackground(widget, fam, layout, activeTheme, enableTexture);
+        widget.setPadding(
+            WIDGET_PADDING.top,
+            WIDGET_PADDING.left,
+            WIDGET_PADDING.bottom,
+            WIDGET_PADDING.right
+        );
+
+        const mainStack = widget.addStack();
+        mainStack.layoutVertically();
+
+        buildHeader(mainStack, displayData, isLarge, layout, activeTheme);
+        mainStack.addSpacer(narrowScale < 1 ? Math.round((isLarge ? 16 : 10) * narrowScale) : (isLarge ? 16 : 10));
+        buildTimeline(mainStack, displayData, isLarge, layout, activeTheme);
+
+        if (isLarge) {
+            mainStack.addSpacer(narrowScale < 1 ? Math.round(18 * narrowScale) : 18);
+            buildDaily(mainStack, displayData, layout, activeTheme);
+        }
+    }
+
+    return widget;
+}
+
+async function presentWidgetPreview(widget, family) {
+    if (!widget) return;
+    const fam = normalizeWidgetFamily(family);
+    if (fam === "small" && typeof widget.presentSmall === "function") {
+        await widget.presentSmall();
+    } else if (fam === "extraLarge" && typeof widget.presentExtraLarge === "function") {
+        await widget.presentExtraLarge();
+    } else if (fam === "large" && typeof widget.presentLarge === "function") {
+        await widget.presentLarge();
+    } else if (typeof widget.presentMedium === "function") {
+        await widget.presentMedium();
+    }
+}
+
+function makeColorSwatchImage(hex, sizePt = 28) {
+    if (
+        typeof DrawContext === "undefined" ||
+        typeof Size === "undefined" ||
+        typeof Rect === "undefined" ||
+        typeof Path === "undefined"
+    ) {
+        return null;
+    }
+    try {
+        const norm = normalizeHexColor(hex) || "#FCB200";
+        const { r, g, b } = hexToRgb(norm);
+        const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+        const dim = Math.max(16, Math.round(Number(sizePt || 28) * 2));
+        const radius = Math.round(dim * 0.24);
+        const borderWidth = Math.max(2, Math.round(dim * 0.05));
+
+        const ctx = new DrawContext();
+        ctx.size = new Size(dim, dim);
+        ctx.opaque = false;
+        ctx.respectScreenScale = true;
+
+        const borderColor = luminance > 0.65 ? "#8C8C8C" : "#D6DCE5";
+        const outer = new Path();
+        outer.addRoundedRect(new Rect(0, 0, dim, dim), radius, radius);
+        ctx.setFillColor(makeColor(borderColor));
+        ctx.addPath(outer);
+        ctx.fillPath();
+
+        const inner = new Path();
+        inner.addRoundedRect(
+            new Rect(borderWidth, borderWidth, dim - borderWidth * 2, dim - borderWidth * 2),
+            Math.max(2, radius - borderWidth),
+            Math.max(2, radius - borderWidth)
+        );
+        ctx.setFillColor(makeColor(norm));
+        ctx.addPath(inner);
+        ctx.fillPath();
+
+        return ctx.getImage();
+    } catch (_) {
+        return null;
+    }
+}
+
+async function presentSettingsMenu({ family, rawData, systemIsDark = false, settings, loadData } = {}) {
+    let currentSettings = sanitizeUserSettings(settings);
+    let currentData = rawData;
+
+    if (typeof UITable === "undefined" || typeof UITableRow === "undefined" || typeof Alert === "undefined") {
+        return { settings: currentSettings, data: currentData, cancelled: false };
+    }
+
+    const fam = normalizeWidgetFamily(family);
+    const getAppearanceLabel = (mode) => {
+        if (mode === "light") return "始终浅色";
+        if (mode === "dark") return "始终深色";
+        return "跟随系统";
+    };
+    const getLightThemePreview = (s) => buildTheme(false, {
+        themeId: s.lightThemeId,
+        customBgHex: s.customBgHex,
+    });
+    const getLightThemeLabel = (s) => {
+        const preview = getLightThemePreview(s);
+        return `${preview.label} (${preview.bgHex})`;
+    };
+    const getCacheModeLabel = (mode) => (mode === "hourly" ? "整点小时缓存" : `${CONFIG.cacheMinutes} 分钟智能缓存`);
+    const isLockedDark = (s) => s.appearanceMode === "dark" || (s.appearanceMode === "system" && systemIsDark);
+    const applyCurrentWidget = () => {
+        const activeTheme = resolveActiveTheme(currentSettings, systemIsDark);
+        const displayData = applyTempUnitToWeatherData(currentData, currentSettings.tempUnit);
+        const widget = renderWeatherWidget(fam, displayData, activeTheme, currentSettings.enableSpeckleTexture);
+        if (typeof Script !== "undefined" && typeof Script.setWidget === "function") {
+            Script.setWidget(widget);
+        }
+        return widget;
+    };
+
+    const pickAppearanceMode = async () => {
+        const alert = new Alert();
+        alert.title = "外观模式";
+        alert.addAction("跟随系统");
+        alert.addAction("始终浅色");
+        alert.addAction("始终深色");
+        alert.addCancelAction("取消");
+        const idx = await alert.presentAlert();
+        if (idx === 0) return "system";
+        if (idx === 1) return "light";
+        if (idx === 2) return "dark";
+        return null;
+    };
+
+    const pickLightTheme = async () => {
+        const alert = new Alert();
+        alert.title = "选择浅色主题";
+        alert.addAction("暖阳黄 (#FCB200)");
+        alert.addAction("极简雾灰 (#E3E3E3)");
+        alert.addAction("深海藏青 (#204680)");
+        alert.addAction("自定义背景色 (#RRGGBB)...");
+        alert.addCancelAction("取消");
+        const idx = await alert.presentAlert();
+        if (idx === 0) return { lightThemeId: "amber" };
+        if (idx === 1) return { lightThemeId: "gray" };
+        if (idx === 2) return { lightThemeId: "blue" };
+        if (idx === 3) {
+            const hexAlert = new Alert();
+            hexAlert.title = "自定义背景色";
+            hexAlert.message = "请输入十六进制颜色值，如 #204680 或 #E3E3E3";
+            if (typeof hexAlert.addTextField === "function") {
+                hexAlert.addTextField("#RRGGBB", currentSettings.customBgHex || "#FCB200");
+            }
+            hexAlert.addAction("确定");
+            hexAlert.addCancelAction("取消");
+            const hexIdx = await hexAlert.presentAlert();
+            if (hexIdx !== 0) return null;
+            const rawHex = typeof hexAlert.textFieldValue === "function" ? hexAlert.textFieldValue(0) : "";
+            const norm = normalizeHexColor(rawHex);
+            if (!norm) {
+                const errAlert = new Alert();
+                errAlert.title = "颜色格式无效";
+                errAlert.message = "请输入有效的 #RGB / #RRGGBB 十六进制颜色值。";
+                errAlert.addCancelAction("知道了");
+                await errAlert.presentAlert();
+                return null;
+            }
+            return { lightThemeId: "custom", customBgHex: norm };
+        }
+        return null;
+    };
+
+    const pickCacheMode = async () => {
+        const alert = new Alert();
+        alert.title = "缓存策略";
+        alert.addAction(`${CONFIG.cacheMinutes} 分钟智能缓存`);
+        alert.addAction("整点小时缓存");
+        alert.addCancelAction("取消");
+        const idx = await alert.presentAlert();
+        if (idx === 0) return "minutes";
+        if (idx === 1) return "hourly";
+        return null;
+    };
+
+    const createRow = (title, subtitle, options = {}) => {
+        const row = new UITableRow();
+        row.dismissOnSelect = Boolean(options.dismissOnSelect);
+        if (options.isHeader) row.isHeader = true;
+        if (Number.isFinite(options.height)) row.height = options.height;
+
+        if (options.swatchHex) {
+            const swatch = makeColorSwatchImage(options.swatchHex, 28);
+            if (swatch && typeof UITableCell !== "undefined" && typeof UITableCell.image === "function") {
+                const imgCell = UITableCell.image(swatch);
+                imgCell.widthWeight = 14;
+                if (typeof imgCell.centerAligned === "function") imgCell.centerAligned();
+                row.addCell(imgCell);
+            }
+        }
+
+        if (typeof UITableCell !== "undefined" && typeof UITableCell.text === "function") {
+            const textCell = UITableCell.text(title, subtitle);
+            if (options.swatchHex) textCell.widthWeight = 86;
+            if (typeof textCell.leftAligned === "function") textCell.leftAligned();
+            if (options.titleColor && typeof textCell === "object") {
+                textCell.titleColor = makeColor(options.titleColor);
+            }
+            row.addCell(textCell);
+        } else if (typeof row.addText === "function") {
+            row.addText(title, subtitle);
+        }
+
+        if (typeof options.onSelect === "function") {
+            row.onSelect = options.onSelect;
+        }
+        return row;
+    };
+
+    while (true) {
+        const table = new UITable();
+        table.showSeparators = true;
+        let pendingAction = null;
+
+        const rebuildRows = () => {
+            if (typeof table.removeAllRows === "function") {
+                table.removeAllRows();
+            }
+            const activeTheme = resolveActiveTheme(currentSettings, systemIsDark);
+            const darkLockedSuffix = isLockedDark(currentSettings) ? "（当前为深色模式）" : "";
+
+            // 1. Header row
+            table.addRow(
+                createRow(
+                    "天气组件设置",
+                    `当前生效：${activeTheme.label} ${activeTheme.bgHex} · ${fam}`,
+                    { isHeader: true, height: 64 }
+                )
+            );
+
+            // 2. 外观模式
+            table.addRow(
+                createRow(
+                    "外观模式",
+                    getAppearanceLabel(currentSettings.appearanceMode),
+                    {
+                        height: 54,
+                        onSelect: async () => {
+                            const nextMode = await pickAppearanceMode();
+                            if (!nextMode) return;
+                            currentSettings = writeUserSettings({
+                                ...currentSettings,
+                                appearanceMode: nextMode,
+                            });
+                            rebuildRows();
+                            if (typeof table.reload === "function") table.reload();
+                        },
+                    }
+                )
+            );
+
+            // 3. 浅色主题（带色块预览）
+            const previewTheme = getLightThemePreview(currentSettings);
+            table.addRow(
+                createRow(
+                    "浅色主题",
+                    `${getLightThemeLabel(currentSettings)}${darkLockedSuffix}`,
+                    {
+                        height: 58,
+                        swatchHex: previewTheme.bgHex,
+                        onSelect: async () => {
+                            const patch = await pickLightTheme();
+                            if (!patch) return;
+                            currentSettings = writeUserSettings({
+                                ...currentSettings,
+                                ...patch,
+                            });
+                            rebuildRows();
+                            if (typeof table.reload === "function") table.reload();
+                        },
+                    }
+                )
+            );
+
+            // 4. 纸感斑点纹理
+            table.addRow(
+                createRow(
+                    "纸感斑点纹理",
+                    currentSettings.enableSpeckleTexture ? "已开启" : "已关闭",
+                    {
+                        height: 54,
+                        onSelect: async () => {
+                            currentSettings = writeUserSettings({
+                                ...currentSettings,
+                                enableSpeckleTexture: !currentSettings.enableSpeckleTexture,
+                            });
+                            rebuildRows();
+                            if (typeof table.reload === "function") table.reload();
+                        },
+                    }
+                )
+            );
+
+            // 5. 温度单位
+            table.addRow(
+                createRow(
+                    "温度单位",
+                    currentSettings.tempUnit === "F" ? "℉ 华氏度" : "℃ 摄氏度",
+                    {
+                        height: 54,
+                        onSelect: async () => {
+                            currentSettings = writeUserSettings({
+                                ...currentSettings,
+                                tempUnit: currentSettings.tempUnit === "F" ? "C" : "F",
+                            });
+                            rebuildRows();
+                            if (typeof table.reload === "function") table.reload();
+                        },
+                    }
+                )
+            );
+
+            // 6. 缓存策略
+            table.addRow(
+                createRow(
+                    "缓存策略",
+                    getCacheModeLabel(currentSettings.cacheMode),
+                    {
+                        height: 54,
+                        onSelect: async () => {
+                            const nextCacheMode = await pickCacheMode();
+                            if (!nextCacheMode) return;
+                            currentSettings = writeUserSettings({
+                                ...currentSettings,
+                                cacheMode: nextCacheMode,
+                            });
+                            rebuildRows();
+                            if (typeof table.reload === "function") table.reload();
+                        },
+                    }
+                )
+            );
+
+            // 7. 立即刷新并预览
+            table.addRow(
+                createRow(
+                    "立即刷新并预览",
+                    "跳过缓存重新拉取天气数据",
+                    {
+                        height: 54,
+                        dismissOnSelect: true,
+                        onSelect: () => {
+                            pendingAction = "refresh_preview";
+                        },
+                    }
+                )
+            );
+
+            // 8. 预览当前效果
+            table.addRow(
+                createRow(
+                    "预览当前效果",
+                    "使用当前缓存与主题即时预览",
+                    {
+                        height: 54,
+                        dismissOnSelect: true,
+                        onSelect: () => {
+                            pendingAction = "preview";
+                        },
+                    }
+                )
+            );
+
+            // 9. 恢复默认设置
+            table.addRow(
+                createRow(
+                    "恢复默认设置",
+                    "重置为暖阳黄 / 跟随系统 / 摄氏度",
+                    {
+                        height: 54,
+                        titleColor: "#C0392B",
+                        onSelect: async () => {
+                            const confirm = new Alert();
+                            confirm.title = "恢复默认设置";
+                            confirm.message = "确定将主题、纹理、温度单位和缓存策略恢复为默认值吗？";
+                            if (typeof confirm.addDestructiveAction === "function") {
+                                confirm.addDestructiveAction("恢复默认");
+                            } else {
+                                confirm.addAction("恢复默认");
+                            }
+                            confirm.addCancelAction("取消");
+                            const idx = await confirm.presentAlert();
+                            if (idx !== 0) return;
+                            currentSettings = writeUserSettings(DEFAULT_USER_SETTINGS);
+                            rebuildRows();
+                            if (typeof table.reload === "function") table.reload();
+                        },
+                    }
+                )
+            );
+
+            // 10. 完成并保存
+            table.addRow(
+                createRow(
+                    "完成并保存",
+                    "应用设置并退出菜单",
+                    {
+                        height: 54,
+                        dismissOnSelect: true,
+                        onSelect: () => {
+                            pendingAction = "done";
+                        },
+                    }
+                )
+            );
+        };
+
+        rebuildRows();
+        await table.present();
+
+        if (pendingAction === "refresh_preview") {
+            let refreshedOk = true;
+            if (typeof loadData === "function") {
+                try {
+                    const freshData = await loadData({
+                        forceRefresh: true,
+                        cacheMode: currentSettings.cacheMode,
+                    });
+                    if (freshData) {
+                        currentData = freshData;
+                    }
+                } catch (err) {
+                    refreshedOk = false;
+                    const errAlert = new Alert();
+                    errAlert.title = "刷新失败";
+                    errAlert.message = String((err && err.message) || err || "请检查网络或和风凭据后重试。");
+                    errAlert.addCancelAction("知道了");
+                    await errAlert.presentAlert();
+                }
+            }
+            if (refreshedOk) {
+                const widget = applyCurrentWidget();
+                await presentWidgetPreview(widget, fam);
+            }
+            continue;
+        }
+
+        if (pendingAction === "preview") {
+            const widget = applyCurrentWidget();
+            await presentWidgetPreview(widget, fam);
+            continue;
+        }
+
+        // pendingAction === "done" 或用户下拉关闭菜单
+        return {
+            settings: currentSettings,
+            data: currentData,
+            cancelled: pendingAction !== "done",
+        };
+    }
+}
+
 // ===== 致命异常兜底与主入口 =====
 function buildFatalFallbackWidget(err, theme = THEME) {
     const activeTheme = theme || THEME;
@@ -2723,10 +3539,14 @@ function buildFatalFallbackWidget(err, theme = THEME) {
 }
 
 async function main() {
-    IS_DARK_MODE = detectDarkMode();
-    THEME = buildTheme(IS_DARK_MODE);
+    const systemIsDark = detectDarkMode();
+    IS_DARK_MODE = systemIsDark;
+    let userSettings = readUserSettings();
+    let activeTheme = resolveActiveTheme(userSettings, systemIsDark);
+    THEME = activeTheme;
 
     const runsInWidget = typeof config !== "undefined" ? Boolean(config.runsInWidget) : false;
+    const isNonInteractive = typeof config !== "undefined" && Boolean(config.runsInNotification || config.runsWithSiri);
     const rawParam = typeof args !== "undefined" ? args.widgetParameter : "";
 
     let shouldStopRender = false;
@@ -2739,9 +3559,9 @@ async function main() {
         }
 
         if (!shouldStopRender) {
-            let data;
+            let rawData;
             try {
-                data = await getWeatherData();
+                rawData = await getWeatherData({ cacheMode: userSettings.cacheMode });
             } catch (error) {
                 if (isCredentialConfigError(error)) {
                     await presentCredentialSetup(error);
@@ -2752,58 +3572,60 @@ async function main() {
             }
 
             if (!shouldStopRender) {
-                const widget = new ListWidget();
                 const rawFamily = (typeof config !== "undefined" && config.widgetFamily) || "medium";
                 const family = normalizeWidgetFamily(rawFamily);
+                const canOpenSettingsMenu =
+                    !runsInWidget &&
+                    !isNonInteractive &&
+                    typeof UITable !== "undefined" &&
+                    typeof UITableRow !== "undefined" &&
+                    typeof Alert !== "undefined";
 
-                if (family === "small") {
-                    const smallSize = getWidgetSize("small");
-                    if (!runsInWidget || isDevBranch()) {
-                        console.log(
-                            `[weather-widget-qweather] platform=${smallSize.platform} family=${family} size=${smallSize.w}x${smallSize.h}`
-                        );
+                if (canOpenSettingsMenu) {
+                    const menuResult = await presentSettingsMenu({
+                        family,
+                        rawData,
+                        systemIsDark,
+                        settings: userSettings,
+                        loadData: (opts) => getWeatherData(opts),
+                    });
+                    if (menuResult && menuResult.settings) {
+                        userSettings = sanitizeUserSettings(menuResult.settings);
+                    } else {
+                        userSettings = readUserSettings();
                     }
-                    buildSmallWidget(widget, data, THEME);
-                } else {
-                    const isLarge = family === "large" || family === "extraLarge";
-                    const layout = getLayoutMetrics(family);
-                    if (!runsInWidget || isDevBranch()) {
-                        console.log(
-                            `[weather-widget-qweather] platform=${layout.platform} family=${family} size=${layout.widgetWidth}x${layout.widgetHeight}`
-                        );
+                    if (menuResult && menuResult.data) {
+                        rawData = menuResult.data;
                     }
-                    const narrowScale = layout.widgetWidth < 338 ? clamp(layout.widgetWidth / 338, 0.72, 1) : 1;
-                    applyWidgetBackground(widget, family, layout, THEME);
-                    widget.setPadding(
-                        WIDGET_PADDING.top,
-                        WIDGET_PADDING.left,
-                        WIDGET_PADDING.bottom,
-                        WIDGET_PADDING.right
+                    activeTheme = resolveActiveTheme(userSettings, systemIsDark);
+                    THEME = activeTheme;
+
+                    const displayData = applyTempUnitToWeatherData(rawData, userSettings.tempUnit);
+                    const widget = renderWeatherWidget(
+                        family,
+                        displayData,
+                        activeTheme,
+                        userSettings.enableSpeckleTexture,
+                        { logMetrics: isDevBranch() }
                     );
-
-                    const mainStack = widget.addStack();
-                    mainStack.layoutVertically();
-
-                    buildHeader(mainStack, data, isLarge, layout, THEME);
-                    mainStack.addSpacer(narrowScale < 1 ? Math.round((isLarge ? 16 : 10) * narrowScale) : (isLarge ? 16 : 10));
-                    buildTimeline(mainStack, data, isLarge, layout, THEME);
-
-                    if (isLarge) {
-                        mainStack.addSpacer(narrowScale < 1 ? Math.round(18 * narrowScale) : 18);
-                        buildDaily(mainStack, data, layout, THEME);
+                    if (typeof Script !== "undefined") {
+                        Script.setWidget(widget);
+                        Script.complete();
                     }
+                    return widget;
                 }
 
+                const displayData = applyTempUnitToWeatherData(rawData, userSettings.tempUnit);
+                const widget = renderWeatherWidget(
+                    family,
+                    displayData,
+                    activeTheme,
+                    userSettings.enableSpeckleTexture,
+                    { logMetrics: !runsInWidget || isDevBranch() }
+                );
+
                 if (!runsInWidget) {
-                    if (family === "small" && typeof widget.presentSmall === "function") {
-                        await widget.presentSmall();
-                    } else if (family === "extraLarge" && typeof widget.presentExtraLarge === "function") {
-                        await widget.presentExtraLarge();
-                    } else if ((family === "large" || family === "extraLarge") && typeof widget.presentLarge === "function") {
-                        await widget.presentLarge();
-                    } else if (typeof widget.presentMedium === "function") {
-                        await widget.presentMedium();
-                    }
+                    await presentWidgetPreview(widget, family);
                 }
 
                 if (typeof Script !== "undefined") {
@@ -2821,7 +3643,7 @@ async function main() {
         }
         return null;
     } catch (err) {
-        const fallback = buildFatalFallbackWidget(err, THEME);
+        const fallback = buildFatalFallbackWidget(err, activeTheme);
         if (typeof Script !== "undefined") {
             try {
                 Script.setWidget(fallback);
@@ -2848,6 +3670,9 @@ const EXPORTED_API = {
     TARGET_OUTER_SIDE_MARGIN,
     CACHE_FILENAME,
     LAST_LOCATION_FILENAME,
+    SETTINGS_FILENAME,
+    DEFAULT_USER_SETTINGS,
+    THEME_PRESETS,
     LOCATION_TIMEOUT_SECONDS,
     BG_SPECKLE_VERSION,
     BG_PAPER_GRAIN_LIGHT,
@@ -2859,7 +3684,13 @@ const EXPORTED_API = {
     CONFIG,
     SAMPLE_DATA,
     IS_DEV_BRANCH,
+    normalizeHexColor,
+    sanitizeUserSettings,
+    readUserSettings,
+    writeUserSettings,
+    buildCustomTheme,
     buildTheme,
+    resolveActiveTheme,
     detectDarkMode,
     normalizeWidgetFamily,
     detectDevicePlatform,
@@ -2947,6 +3778,12 @@ const EXPORTED_API = {
     hexToRgb,
     toHex,
     clamp,
+    convertTempValue,
+    applyTempUnitToWeatherData,
+    makeColorSwatchImage,
+    renderWeatherWidget,
+    presentWidgetPreview,
+    presentSettingsMenu,
     buildFatalFallbackWidget,
     shouldAutoRunScript,
     main,
