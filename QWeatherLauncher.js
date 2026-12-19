@@ -55,8 +55,13 @@ await (async function runDownloadedScript() {
   args.widgetParameter = forwardedParam;
   // 向主脚本注入当前拉取分支，用于分支级调试开关。
   globalThis.__WEATHER_LAUNCH_BRANCH__ = branch;
+  // 先清理旧的 Promise 句柄，再等待主脚本异步 main() 完成，避免脚本提前退出。
+  globalThis.__WEATHER_MAIN_PROMISE__ = null;
   const wrapped = `(async () => {\n${code}\n})();`;
   await eval(wrapped);
+  if (globalThis.__WEATHER_MAIN_PROMISE__ && typeof globalThis.__WEATHER_MAIN_PROMISE__.then === "function") {
+    await globalThis.__WEATHER_MAIN_PROMISE__;
+  }
 })();
 
 if (!config.runsInWidget && updateError) {
@@ -65,17 +70,12 @@ if (!config.runsInWidget && updateError) {
   console.log("已更新并运行最新脚本");
 }
 
+const KNOWN_KV_PARAM_RE = /(?:^|[;&,，])\s*(?:branch|b|host|key|token|mac|m|payload|apihost|apikey|apitoken)\s*=/i;
+const KV_COMMA_SPLIT_RE = /[,，](?=\s*(?:branch|b|host|key|token|mac|m|payload|apihost|apikey|apitoken)\s*=)/i;
+
 function parseLauncherParam(text) {
   if (!text) {
     return { branch: DEFAULT_BRANCH, forwardedParam: "" };
-  }
-
-  // 键值模式：branch=...;host=...;key=...;token=...;mac=true
-  if (looksLikeKvParam(text)) {
-    const kv = parseKvParam(text);
-    const branch = sanitizeBranchName(kv.branch || kv.b || DEFAULT_BRANCH);
-    const forwardedParam = buildForwardedPayloadFromKv(kv);
-    return { branch, forwardedParam };
   }
 
   // 显式格式：branch||payload
@@ -84,6 +84,14 @@ function parseLauncherParam(text) {
     const b = sanitizeBranchName(text.slice(0, i).trim() || DEFAULT_BRANCH);
     const p = text.slice(i + 2).trim();
     return { branch: b, forwardedParam: p };
+  }
+
+  // 键值模式：branch=...;host=...;key=...;token=...;mac=true（支持单键值与逗号/分号/与号混合分隔）
+  if (looksLikeKvParam(text)) {
+    const kv = parseKvParam(text);
+    const branch = sanitizeBranchName(kv.branch || kv.b || DEFAULT_BRANCH);
+    const forwardedParam = buildForwardedPayloadFromKv(kv);
+    return { branch, forwardedParam };
   }
 
   // 单值分支
@@ -96,17 +104,18 @@ function parseLauncherParam(text) {
 }
 
 function looksLikeKvParam(text) {
-  return text.includes("=") && (text.includes(";") || text.includes("&") || text.includes(","));
+  return KNOWN_KV_PARAM_RE.test(String(text || ""));
 }
 
 function parseKvParam(text) {
   const result = {};
-  const items = String(text)
+  const rawSegments = String(text || "")
     .split(/[;&]/)
+    .flatMap(seg => seg.split(KV_COMMA_SPLIT_RE))
     .map(s => s.trim())
     .filter(Boolean);
 
-  for (const item of items) {
+  for (const item of rawSegments) {
     const i = item.indexOf("=");
     if (i <= 0) continue;
     const key = item.slice(0, i).trim().toLowerCase();
@@ -120,9 +129,9 @@ function parseKvParam(text) {
 function buildForwardedPayloadFromKv(kv) {
   // 主脚本当前兼容的位置参数格式：host,key[,token]
   // 其中第三位在无 token 场景下可用于 mac 标记（true/false）。
-  const host = (kv.host || "").trim();
-  const key = (kv.key || "").trim();
-  const token = (kv.token || "").trim();
+  const host = (kv.host || kv.apihost || "").trim();
+  const key = (kv.key || kv.apikey || "").trim();
+  const token = (kv.token || kv.apitoken || "").trim();
   const mac = normalizeBoolString(kv.mac || kv.m || "");
 
   if (kv.payload) return String(kv.payload).trim();

@@ -21,6 +21,7 @@ const DEFAULT_USER_SETTINGS = Object.freeze({
     cacheMode: "minutes",          // "minutes" | "hourly"
     tempUnit: "C",                 // "C" | "F"
     locationGranularity: "district", // "district" | "city"
+    showLocationSuffix: false,     // boolean: true to show 市/区/县 suffix
 });
 
 const THEME_PRESETS = Object.freeze({
@@ -60,7 +61,7 @@ const THEME_PRESETS = Object.freeze({
         timelineNightDark: "#111215",
         timelineNightLight: "#34363D",
         timelineDayDark: "#C4C9D2",
-        timelineDayLight: "#E7EAEF",
+        timelineDayLight: "#D2D8E0",
         iconCloudHex: "#18181A",
         iconCloudSecondaryHex: "#80858E",
         iconSunHex: "#C92A2A",
@@ -79,7 +80,7 @@ const THEME_PRESETS = Object.freeze({
         timelineNightDark: "#1D1B19",
         timelineNightLight: "#4C4742",
         timelineDayDark: "#C5B9A4",
-        timelineDayLight: "#E3DACB",
+        timelineDayLight: "#CFC3AE",
         iconCloudHex: "#2B2723",
         iconCloudSecondaryHex: "#877E72",
         iconSunHex: "#D4522E",
@@ -121,7 +122,7 @@ const THEME_PRESETS = Object.freeze({
         timelineNightDark: "#1E2B22",
         timelineNightLight: "#435648",
         timelineDayDark: "#889C7C",
-        timelineDayLight: "#B0C0A5",
+        timelineDayLight: "#9BB08D",
         iconCloudHex: "#223325",
         iconCloudSecondaryHex: "#607562",
         iconSunHex: "#D47E16",
@@ -140,7 +141,7 @@ const THEME_PRESETS = Object.freeze({
         timelineNightDark: "#132433",
         timelineNightLight: "#35536B",
         timelineDayDark: "#83A7BE",
-        timelineDayLight: "#B2CAD9",
+        timelineDayLight: "#9AB8CB",
         iconCloudHex: "#1B3447",
         iconCloudSecondaryHex: "#628299",
         iconSunHex: "#D47C15",
@@ -159,7 +160,7 @@ const THEME_PRESETS = Object.freeze({
         timelineNightDark: "#29161E",
         timelineNightLight: "#5B3B48",
         timelineDayDark: "#B38B93",
-        timelineDayLight: "#D6B8BD",
+        timelineDayLight: "#C6A4AA",
         iconCloudHex: "#42232F",
         iconCloudSecondaryHex: "#8F6A76",
         iconSunHex: "#C8661B",
@@ -177,8 +178,8 @@ const THEME_PRESETS = Object.freeze({
         timelineNightText: "#FFF8EE",
         timelineNightDark: "#24110D",
         timelineNightLight: "#542E25",
-        timelineDayDark: "#682616",
-        timelineDayLight: "#8A3824",
+        timelineDayDark: "#561E11",
+        timelineDayLight: "#732B1A",
         iconCloudHex: "#FFF6EA",
         iconCloudSecondaryHex: "#DDA894",
         iconSunHex: "#FAD85E",
@@ -194,10 +195,10 @@ const THEME_PRESETS = Object.freeze({
         timelineRain: "#2C759E",
         timelineNight: "#301219",
         timelineNightText: "#FAF2EE",
-        timelineNightDark: "#210B10",
-        timelineNightLight: "#4D222C",
-        timelineDayDark: "#541E2B",
-        timelineDayLight: "#823848",
+        timelineNightDark: "#0E0306",
+        timelineNightLight: "#1B070C",
+        timelineDayDark: "#7D3546",
+        timelineDayLight: "#A85266",
         iconCloudHex: "#F7ECE8",
         iconCloudSecondaryHex: "#C497A0",
         iconSunHex: "#F7CC6B",
@@ -213,10 +214,10 @@ const THEME_PRESETS = Object.freeze({
         timelineRain: "#2D7FA8",
         timelineNight: "#241D19",
         timelineNightText: "#F7F1E8",
-        timelineNightDark: "#181310",
-        timelineNightLight: "#3D322C",
-        timelineDayDark: "#47362B",
-        timelineDayLight: "#6E5646",
+        timelineNightDark: "#0B0806",
+        timelineNightLight: "#181310",
+        timelineDayDark: "#634C3E",
+        timelineDayLight: "#8F705C",
         iconCloudHex: "#F4ECE2",
         iconCloudSecondaryHex: "#B5A395",
         iconSunHex: "#F5B749",
@@ -232,10 +233,10 @@ const THEME_PRESETS = Object.freeze({
         timelineRain: "#287BA3",
         timelineNight: "#13261F",
         timelineNightText: "#EBF2EC",
-        timelineNightDark: "#0C1A15",
-        timelineNightLight: "#264238",
-        timelineDayDark: "#1B3B2F",
-        timelineDayLight: "#356654",
+        timelineNightDark: "#050D0A",
+        timelineNightLight: "#0C1A15",
+        timelineDayDark: "#305E4E",
+        timelineDayLight: "#4D8572",
         iconCloudHex: "#EEF4EE",
         iconCloudSecondaryHex: "#90AFA1",
         iconSunHex: "#F2CE5B",
@@ -255,10 +256,10 @@ const THEME_PRESETS = Object.freeze({
         timelineRain: "#39AEE8",
         timelineNight: "#143060",
         timelineNightText: "#FCFCFC",
-        timelineNightDark: "#0E244A",
-        timelineNightLight: "#2E4F82",
-        timelineDayDark: "#122E5C",
-        timelineDayLight: "#3F66A3",
+        timelineNightDark: "#0B1C3A",
+        timelineNightLight: "#122B54",
+        timelineDayDark: "#3B65A6",
+        timelineDayLight: "#658FD1",
         iconCloudHex: "#FCFCFC",
         iconCloudSecondaryHex: "#B8C9E1",
         iconSunHex: "#F8E060",
@@ -278,8 +279,8 @@ const THEME_PRESETS = Object.freeze({
         timelineRain: "#39AEE8",
         timelineNight: "#3A3F47",
         timelineNightText: "#FEFFF8",
-        timelineNightDark: "#2A2E35",
-        timelineNightLight: "#666D78",
+        timelineNightDark: "#4B515B",
+        timelineNightLight: "#767F8D",
         timelineDayDark: "#7A4500",
         timelineDayLight: "#A8670E",
         iconCloudHex: "#FCB200",
@@ -422,6 +423,9 @@ function sanitizeUserSettings(raw) {
         src.locationGranularity,
         DEFAULT_USER_SETTINGS.locationGranularity
     );
+    const showLocationSuffix = typeof src.showLocationSuffix === "boolean"
+        ? src.showLocationSuffix
+        : DEFAULT_USER_SETTINGS.showLocationSuffix;
 
     return {
         appearanceMode,
@@ -434,6 +438,7 @@ function sanitizeUserSettings(raw) {
         cacheMode,
         tempUnit,
         locationGranularity,
+        showLocationSuffix,
     };
 }
 
@@ -478,15 +483,87 @@ function materializeTheme(spec) {
     };
 }
 
+function relativeLuminance(hex) {
+    const norm = normalizeHexColor(hex);
+    if (!norm) return 0;
+    const { r, g, b } = hexToRgb(norm);
+    const toLinear = (c) => {
+        const s = c / 255;
+        return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+}
+
+function contrastRatio(hexA, hexB) {
+    const ya = relativeLuminance(hexA);
+    const yb = relativeLuminance(hexB);
+    const lighter = Math.max(ya, yb);
+    const darker = Math.min(ya, yb);
+    return (lighter + 0.05) / (darker + 0.05);
+}
+
+function rgbDistance(hexA, hexB) {
+    const normA = normalizeHexColor(hexA);
+    const normB = normalizeHexColor(hexB);
+    if (!normA || !normB) return 0;
+    const a = hexToRgb(normA);
+    const b = hexToRgb(normB);
+    const dr = a.r - b.r;
+    const dg = a.g - b.g;
+    const db = a.b - b.b;
+    return Math.sqrt(dr * dr + dg * dg + db * db);
+}
+
+function ensureHexMinContrast(hex, bgHex, targetHex, minCR = 1.45) {
+    const candidate = normalizeHexColor(hex) || hex;
+    const normBg = normalizeHexColor(bgHex) || bgHex;
+    const normTarget = normalizeHexColor(targetHex) || targetHex;
+    if (contrastRatio(candidate, normBg) >= minCR) return candidate;
+    for (let step = 1; step <= 24; step++) {
+        const mixed = blendHex(candidate, normTarget, step / 24);
+        if (contrastRatio(mixed, normBg) >= minCR) return mixed;
+    }
+    return normTarget;
+}
+
+function resolveCustomRainColor(bgHex, isBgDark) {
+    const defaultRain = "#39AEE8";
+    if (contrastRatio(defaultRain, bgHex) >= 1.50 && rgbDistance(defaultRain, bgHex) >= 75) {
+        return defaultRain;
+    }
+    if (isBgDark) {
+        const iceBlue = "#7ED4FF";
+        if (contrastRatio(iceBlue, bgHex) >= 1.55 && rgbDistance(iceBlue, bgHex) >= 75) {
+            return iceBlue;
+        }
+        return ensureHexMinContrast("#145A8A", bgHex, "#FFFFFF", 1.55);
+    }
+    return ensureHexMinContrast("#145A8A", bgHex, "#0B2E4A", 1.55);
+}
+
 function buildCustomTheme(hex, fallbackIsDark = false) {
     const norm = normalizeHexColor(hex);
     if (!norm) return buildTheme(Boolean(fallbackIsDark));
 
     const { r, g, b } = hexToRgb(norm);
     const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+    const relY = relativeLuminance(norm);
     const isBgDark = luminance < 0.52;
+    const timelineRain = resolveCustomRainColor(norm, isBgDark);
 
     if (isBgDark) {
+        const timelineDayDark = ensureHexMinContrast(blendHex(norm, "#FFFFFF", 0.24), norm, "#FFFFFF", 1.50);
+        const timelineDayLight = ensureHexMinContrast(blendHex(norm, "#FFFFFF", 0.48), norm, "#FFFFFF", 2.40);
+        let timelineNightDark;
+        let timelineNightLight;
+        if (relY >= 0.08) {
+            timelineNightLight = ensureHexMinContrast(blendHex(norm, "#000000", 0.36), norm, "#000000", 1.50);
+            timelineNightDark = ensureHexMinContrast(blendHex(norm, "#000000", 0.62), norm, "#000000", 2.10);
+        } else {
+            timelineNightDark = ensureHexMinContrast(blendHex(norm, "#8C9CB2", 0.42), norm, "#A8B8CE", 1.50);
+            timelineNightLight = ensureHexMinContrast(blendHex(norm, "#C4D2E4", 0.58), norm, "#DCE6F2", 2.60);
+        }
+
         return materializeTheme({
             id: "custom",
             cacheKey: `custom-${norm.slice(1).toLowerCase()}`,
@@ -497,20 +574,25 @@ function buildCustomTheme(hex, fallbackIsDark = false) {
             tempAccent: "#F8E060",
             textPrimary: "#FFFFFF",
             textSecondary: blendHex(norm, "#FFFFFF", 0.55),
-            timelineBase: blendHex(norm, "#1C130C", 0.24),
-            timelineRain: "#39AEE8",
-            timelineNight: blendHex(norm, "#1C130C", 0.38),
+            timelineBase: timelineDayDark,
+            timelineRain,
+            timelineNight: timelineNightDark,
             timelineNightText: "#FFFFFF",
-            timelineNightDark: blendHex(norm, "#1C130C", 0.52),
-            timelineNightLight: blendHex(norm, "#FFFFFF", 0.16),
-            timelineDayDark: blendHex(norm, "#1C130C", 0.32),
-            timelineDayLight: blendHex(norm, "#FFFFFF", 0.22),
+            timelineNightDark,
+            timelineNightLight,
+            timelineDayDark,
+            timelineDayLight,
             iconCloudHex: "#FFFFFF",
             iconCloudSecondaryHex: blendHex(norm, "#FFFFFF", 0.64),
             iconSunHex: "#F8E060",
-            iconRainHex: "#3FC4FF",
+            iconRainHex: timelineRain,
         });
     }
+
+    const timelineDayLight = ensureHexMinContrast(blendHex(norm, "#1C130C", 0.26), norm, "#1C130C", 1.48);
+    const timelineDayDark = ensureHexMinContrast(blendHex(norm, "#1C130C", 0.52), norm, "#1C130C", 2.20);
+    const timelineNightLight = ensureHexMinContrast(blendHex(norm, "#1C130C", 0.58), norm, "#1C130C", 2.60);
+    const timelineNightDark = ensureHexMinContrast(blendHex(norm, "#1C130C", 0.85), norm, "#1C130C", 4.00);
 
     return materializeTheme({
         id: "custom",
@@ -523,17 +605,17 @@ function buildCustomTheme(hex, fallbackIsDark = false) {
         textPrimary: "#1C130C",
         textSecondary: blendHex(norm, "#1C130C", 0.48),
         timelineBase: blendHex(norm, "#1C130C", 0.22),
-        timelineRain: "#39AEE8",
+        timelineRain,
         timelineNight: blendHex(norm, "#1C130C", 0.72),
         timelineNightText: "#FEFFF8",
-        timelineNightDark: blendHex(norm, "#1C130C", 0.85),
-        timelineNightLight: blendHex(norm, "#1C130C", 0.58),
-        timelineDayDark: blendHex(norm, "#1C130C", 0.52),
-        timelineDayLight: blendHex(norm, "#1C130C", 0.26),
+        timelineNightDark,
+        timelineNightLight,
+        timelineDayDark,
+        timelineDayLight,
         iconCloudHex: "#1C130C",
         iconCloudSecondaryHex: blendHex(norm, "#1C130C", 0.64),
         iconSunHex: luminance > 0.82 ? "#9E9E9E" : "#FEFFF8",
-        iconRainHex: "#39AEE8",
+        iconRainHex: timelineRain,
     });
 }
 
@@ -764,28 +846,56 @@ function applyRuntimeSecrets(targetConfig, rawParam) {
             key = String(parsed.key || parsed.apiKey || targetConfig.qweatherKey || "").trim();
             token = String(parsed.token || parsed.apiToken || targetConfig.qweatherToken || "").trim();
         }
-    } else if (text.includes("|") && !text.includes("=")) {
-        // 可选兼容：key|host 或 token|host 格式
+    } else if (text.includes("|") && !looksLikeRuntimeKv(text)) {
+        // 可选兼容：host|key、key|host、token|host、host|key|token 格式（自动识别顺序）
         const parts = text.split("|").map(s => s.trim()).filter(s => s && !isBooleanString(s));
-        const first = String(parts[0] || "").trim();
-        const restHost = normalizeApiHost(String(parts.slice(1).join("|") || targetConfig.qweatherApiHost || ""));
-        if (looksLikeJwtToken(first)) {
-            token = first;
-            key = String(targetConfig.qweatherKey || "").trim();
-        } else {
-            key = String(first || targetConfig.qweatherKey || "").trim();
-            token = String(targetConfig.qweatherToken || "").trim();
+        if (parts.length === 1) {
+            if (looksLikeApiHost(parts[0])) {
+                host = normalizeApiHost(parts[0]);
+            } else if (looksLikeJwtToken(parts[0])) {
+                token = parts[0];
+            } else {
+                key = parts[0];
+            }
+        } else if (parts.length >= 2) {
+            const hostIdx = parts.findIndex(p => looksLikeApiHost(p));
+            let creds = [];
+            if (hostIdx >= 0) {
+                host = normalizeApiHost(parts[hostIdx]);
+                creds = parts.filter((_, idx) => idx !== hostIdx);
+            } else {
+                // 未显式识别出域名时，沿用历史 key|host / token|host 约定
+                host = normalizeApiHost(parts.slice(1).join("|"));
+                creds = [parts[0]];
+            }
+            if (creds.length === 1) {
+                if (looksLikeJwtToken(creds[0])) {
+                    token = creds[0];
+                } else {
+                    key = creds[0];
+                }
+            } else if (creds.length >= 2) {
+                if (looksLikeJwtToken(creds[0]) && !looksLikeJwtToken(creds[1])) {
+                    token = creds[0];
+                    key = creds[1];
+                } else {
+                    key = creds[0];
+                    token = creds[1];
+                }
+            }
         }
-        host = restHost;
+        host = normalizeApiHost(host || String(targetConfig.qweatherApiHost || ""));
+        key = String(key || targetConfig.qweatherKey || "").trim();
+        token = String(token || targetConfig.qweatherToken || "").trim();
     } else {
         const kv = parseRuntimeKv(text);
         RUNTIME_KV_PARAMS = kv;
 
         if (Object.keys(kv).length > 0) {
-            // 键值模式：host=...;key=...;token=...（静默忽略旧版 mac/padding 开关）
-            host = normalizeApiHost(String(kv.host || targetConfig.qweatherApiHost || ""));
-            key = String(kv.key || targetConfig.qweatherKey || "").trim();
-            token = String(kv.token || targetConfig.qweatherToken || "").trim();
+            // 键值模式：host=...;key=...;token=...（支持 apihost/apikey/apitoken 别名，静默忽略旧版 mac/padding 开关）
+            host = normalizeApiHost(String(kv.host || kv.apihost || targetConfig.qweatherApiHost || ""));
+            key = String(kv.key || kv.apikey || targetConfig.qweatherKey || "").trim();
+            token = String(kv.token || kv.apitoken || targetConfig.qweatherToken || "").trim();
         } else {
             // 逗号模式：兼容 host,key[,token][,true]、key,host、eyJ...,host 等写法，静默剥离布尔开关
             const rawParts = splitRuntimeParams(text);
@@ -866,9 +976,21 @@ function getRuntimeState() {
     };
 }
 
+const KNOWN_RUNTIME_KV_RE = /(?:^|[;&,，])\s*(?:branch|b|host|key|token|mac|m|payload|apihost|apikey|apitoken|padding|pad)\s*=/i;
+const RUNTIME_KV_COMMA_SPLIT_RE = /[,，](?=\s*(?:branch|b|host|key|token|mac|m|payload|apihost|apikey|apitoken|padding|pad)\s*=)/i;
+
+function looksLikeRuntimeKv(rawParam) {
+    return KNOWN_RUNTIME_KV_RE.test(String(rawParam || ""));
+}
+
 function isBooleanString(value) {
     const v = String(value || "").trim().toLowerCase();
-    return v === "true" || v === "false";
+    return (
+        v === "true" || v === "false" ||
+        v === "1" || v === "0" ||
+        v === "yes" || v === "no" ||
+        v === "on" || v === "off"
+    );
 }
 
 function splitRuntimeParams(rawParam) {
@@ -880,9 +1002,13 @@ function splitRuntimeParams(rawParam) {
 
 function parseRuntimeKv(rawParam) {
     const text = String(rawParam || "").trim();
-    if (!text.includes("=")) return {};
+    if (!looksLikeRuntimeKv(text)) return {};
     const out = {};
-    const items = text.split(/[;&]/).map(s => s.trim()).filter(Boolean);
+    const items = text
+        .split(/[;&]/)
+        .flatMap(seg => seg.split(RUNTIME_KV_COMMA_SPLIT_RE))
+        .map(s => s.trim())
+        .filter(Boolean);
     for (const item of items) {
         const idx = item.indexOf("=");
         if (idx <= 0) continue;
@@ -1386,6 +1512,13 @@ function makeSpeckledBackgroundImage(width, height, isDarkOrTheme = IS_DARK_MODE
 }
 
 function getWidgetBackgroundSize(family, layout, screenOrDevice, maybeDevice) {
+    if (
+        layout &&
+        Number.isFinite(layout.widgetWidth) && layout.widgetWidth > 0 &&
+        Number.isFinite(layout.widgetHeight) && layout.widgetHeight > 0
+    ) {
+        return { width: Math.round(layout.widgetWidth), height: Math.round(layout.widgetHeight) };
+    }
     const size = getWidgetSize(family, screenOrDevice, maybeDevice);
     return { width: size.w, height: size.h };
 }
@@ -1410,9 +1543,11 @@ function buildHeader(container, weather, largeMode, layout, theme = THEME) {
     const rawWidgetWidth = layout && Number.isFinite(layout.widgetWidth)
         ? layout.widgetWidth
         : layout.renderedBarWidth + TARGET_OUTER_SIDE_MARGIN * 2;
-    const effectiveWidgetWidth = layout && layout.macContinuityMode
-        ? Math.min(rawWidgetWidth, 324)
-        : rawWidgetWidth;
+    const effectiveWidgetWidth = layout && Number.isFinite(layout.effectiveWidgetWidth)
+        ? layout.effectiveWidgetWidth
+        : (layout && layout.macContinuityMode
+            ? Math.min(rawWidgetWidth, 324)
+            : rawWidgetWidth);
     const headerScale = effectiveWidgetWidth < 338 ? clamp(effectiveWidgetWidth / 338, 0.76, 1) : 1;
 
     const alignRow = container.addStack();
@@ -1535,7 +1670,7 @@ function buildSmallWidget(widget, weather, theme = THEME, enableTexture = CONFIG
     bottomRow.addSpacer();
 
     const range = bottomRow.addText(`${weather.high}° / ${weather.low}°`);
-    range.font = Font.mediumSystemFont(12);
+    range.font = Font.mediumSystemFont(Math.round(clamp(12 * widthScale, 10, 13)));
     range.textColor = activeTheme.textSecondary;
     range.minimumScaleFactor = 0.75;
     range.lineLimit = 1;
@@ -1547,10 +1682,13 @@ function buildSmallWidget(widget, weather, theme = THEME, enableTexture = CONFIG
 // 并在绘制阶段做横向压缩，保证“只压宽不压高”。
 function makeTempNumberImage(text, fontSize, largeMode, theme = THEME) {
     const activeTheme = theme || THEME;
+    const str = String(text);
+    const widthFactor = Math.max(TUNE.header.tempImageWidthFactor, 0.40);
+    const widthBaseChars = Math.max(TUNE.header.tempImageWidthBaseChars, 0.14);
     const baseWidth = Math.ceil(
-        fontSize * (text.length * TUNE.header.tempImageWidthFactor + TUNE.header.tempImageWidthBaseChars)
+        fontSize * (str.length * widthFactor + widthBaseChars)
     );
-    const height = Math.max(12, Math.ceil(fontSize + TUNE.header.tempImageTopInset - 14));
+    const height = Math.max(12, Math.ceil(fontSize * 0.86) + TUNE.header.tempImageTopInset);
 
     const baseCtx = new DrawContext();
     baseCtx.size = new Size(Math.max(4, baseWidth), height);
@@ -1558,7 +1696,7 @@ function makeTempNumberImage(text, fontSize, largeMode, theme = THEME) {
     baseCtx.respectScreenScale = true;
     baseCtx.setFont(new Font("DINCondensed-Bold", fontSize));
     baseCtx.setTextColor(activeTheme.tempAccent);
-    baseCtx.drawText(String(text), new Point(0, TUNE.header.tempImageTopInset));
+    baseCtx.drawText(str, new Point(0, TUNE.header.tempImageTopInset));
     const baseImage = baseCtx.getImage();
 
     const glyphScaleX = largeMode ? TUNE.header.tempGlyphScaleXLarge : TUNE.header.tempGlyphScaleXMedium;
@@ -1748,9 +1886,11 @@ function detectDevicePlatform(screenSize, deviceInfo) {
     const model = String(readDeviceProp(deviceInfo, "model", "") || "").toLowerCase();
     const hasExplicitIsPad = !!(deviceInfo && Object.prototype.hasOwnProperty.call(deviceInfo, "isPad") && deviceInfo.isPad !== undefined);
     const hasExplicitIsPhone = !!(deviceInfo && Object.prototype.hasOwnProperty.call(deviceInfo, "isPhone") && deviceInfo.isPhone !== undefined);
+    const explicitPad = Boolean(readDeviceProp(deviceInfo, "isPad", false));
+    const inferredPad = model.includes("ipad") || systemName.includes("ipados");
     const isPad = hasExplicitIsPad
-        ? Boolean(readDeviceProp(deviceInfo, "isPad", false))
-        : (hasExplicitIsPhone && Boolean(readDeviceProp(deviceInfo, "isPhone", false)) ? false : Boolean(readDeviceProp(deviceInfo, "isPad", false)));
+        ? (explicitPad || inferredPad)
+        : (hasExplicitIsPhone && Boolean(readDeviceProp(deviceInfo, "isPhone", false)) ? inferredPad : (explicitPad || inferredPad));
     const isPhone = hasExplicitIsPhone
         ? Boolean(readDeviceProp(deviceInfo, "isPhone", false))
         : (isPad ? false : Boolean(readDeviceProp(deviceInfo, "isPhone", false)));
@@ -1765,16 +1905,21 @@ function detectDevicePlatform(screenSize, deviceInfo) {
         return "iphone";
     }
 
-    // 3. Mac 桌面宽屏 / Apple Silicon「为 iPad 设计」识别
+    // 3. 明确 iPad（避免真实 iPad 或 iPad 外接 16:9 显示器被误判为 Mac）
+    if (isPad) {
+        return "ipad";
+    }
+
+    // 4. 非 iPad 大屏 / Mac 桌面宽屏识别
     if (
         (shortSide >= 780 && aspect >= 1.50) ||
-        (!isPad && shortSide >= 720 && aspect >= 1.45) ||
+        (shortSide >= 720 && aspect >= 1.45) ||
         shortSide >= 1200
     ) {
         return "mac";
     }
 
-    // 4. 其余大屏一律按 iPad 处理
+    // 5. 其余大屏一律按 iPad 处理
     return "ipad";
 }
 
@@ -1839,8 +1984,14 @@ function applyMacContinuityLayout(layout, family, macContinuityMode = false) {
         return layout;
     }
     const safeRenderedBarWidth = Math.min(layout.renderedBarWidth, 296);
+    const effectiveWidgetWidth = Math.min(
+        layout.widgetWidth,
+        324,
+        safeRenderedBarWidth + TARGET_OUTER_SIDE_MARGIN * 2
+    );
     return {
         ...layout,
+        effectiveWidgetWidth,
         renderedBarWidth: safeRenderedBarWidth,
         barWidth: safeRenderedBarWidth * 2,
         macContinuityMode: true,
@@ -1851,18 +2002,21 @@ function applyMacContinuityLayout(layout, family, macContinuityMode = false) {
 function getLayoutMetrics(familyOrLargeMode, screenOrDevice, maybeDevice, options) {
     const { screenSize, deviceInfo } = resolveScreenAndDevice(screenOrDevice, maybeDevice);
     const family = resolveFamilyArg(familyOrLargeMode);
+    const isSmall = family === "small";
     const largeMode = family === "large" || family === "extraLarge";
     const platform = detectDevicePlatform(screenSize, deviceInfo);
     const size = computeDynamicWidgetSize(family, platform, screenSize, deviceInfo);
-    const contentWidth = Math.max(220, size.w - WIDGET_PADDING.left - WIDGET_PADDING.right);
-    const renderedBarWidth = Math.round(
-        clamp(contentWidth - TARGET_OUTER_SIDE_MARGIN * 2, 220, contentWidth)
-    );
+    const rawContentWidth = size.w - WIDGET_PADDING.left - WIDGET_PADDING.right;
+    const contentWidth = isSmall ? Math.max(1, rawContentWidth) : Math.max(220, rawContentWidth);
+    const renderedBarWidth = isSmall
+        ? Math.max(1, Math.round(contentWidth - TARGET_OUTER_SIDE_MARGIN * 2))
+        : Math.round(clamp(contentWidth - TARGET_OUTER_SIDE_MARGIN * 2, 220, contentWidth));
     const baseLayout = {
         platform,
         family,
         widgetWidth: size.w,
         widgetHeight: size.h,
+        effectiveWidgetWidth: size.w,
         renderedBarWidth,
         barWidth: renderedBarWidth * 2,
         barHeight: largeMode ? TUNE.timeline.baseHeightLarge : TUNE.timeline.baseHeightMedium,
@@ -1898,9 +2052,11 @@ function buildDaily(container, weather, layout, theme = THEME) {
     const source = Array.isArray(weather.daily) ? weather.daily.slice(0, 8) : [];
     if (source.length === 0) return;
     const contentWidth = Math.max(1, layout.renderedBarWidth);
-    const widgetWidth = layout && Number.isFinite(layout.widgetWidth)
-        ? layout.widgetWidth
-        : contentWidth + TARGET_OUTER_SIDE_MARGIN * 2;
+    const widgetWidth = layout && Number.isFinite(layout.effectiveWidgetWidth)
+        ? layout.effectiveWidgetWidth
+        : (layout && Number.isFinite(layout.widgetWidth)
+            ? layout.widgetWidth
+            : contentWidth + TARGET_OUTER_SIDE_MARGIN * 2);
     const narrowScale = widgetWidth < 338 ? clamp(widgetWidth / 338, 0.72, 1) : 1;
 
     const align = container.addStack();
@@ -2092,7 +2248,8 @@ function makeTimelineBar(width, height, hourly, hourlyTemps, hourlyTimes, dailyL
     const ctx = new DrawContext();
     ctx.size = new Size(w, h);
     ctx.opaque = false;
-    ctx.respectScreenScale = true;
+    // 画布已按 2x 像素尺寸建立，关闭 respectScreenScale 避免 3x 屏 6x 双重光栅化
+    ctx.respectScreenScale = false;
 
     const conds = Array.isArray(hourly) && hourly.length > 0 ? hourly : ["cloudy"];
     const n = conds.length;
@@ -2159,7 +2316,8 @@ function makeTimelineLabels(width, totalSections, barHeight, largeMode, startHou
     const ctx = new DrawContext();
     ctx.size = new Size(w, height);
     ctx.opaque = false;
-    ctx.respectScreenScale = true;
+    // 画布已按 2x 像素尺寸建立，关闭 respectScreenScale 避免 3x 屏 6x 双重光栅化
+    ctx.respectScreenScale = false;
     ctx.setTextColor(activeTheme.textSecondary);
     ctx.setTextAlignedCenter();
     const labelFontSize = largeMode ? TUNE.timeline.labelsFontLarge : TUNE.timeline.labelsFontMedium;
@@ -2488,7 +2646,8 @@ function makeWeatherIcon(condition, size, theme = THEME) {
     const ctx = new DrawContext();
     ctx.size = new Size(dim, dim);
     ctx.opaque = false;
-    ctx.respectScreenScale = true;
+    // 调用方均传入 2x 像素边长，关闭 respectScreenScale 避免 3x 屏 6x 双重光栅化
+    ctx.respectScreenScale = false;
     drawWeatherIcon(ctx, condition, dim, dim, theme || THEME);
     return ctx.getImage();
 }
@@ -2511,7 +2670,7 @@ function makeMainConditionIcon(condition, largeMode, theme = THEME) {
     const ctx = new DrawContext();
     ctx.size = new Size(outDim, outDim);
     ctx.opaque = false;
-    ctx.respectScreenScale = true;
+    ctx.respectScreenScale = false;
     const drawSize = outDim * zoom;
     const drawX = outDim * 0.5 - drawSize * 0.481;
     const drawY = outDim * 0.5 - drawSize * 0.5125;
@@ -2537,7 +2696,7 @@ function makeDailyConditionIcon(condition, targetW, targetH, theme = THEME) {
     const ctx = new DrawContext();
     ctx.size = new Size(outW, outH);
     ctx.opaque = false;
-    ctx.respectScreenScale = true;
+    ctx.respectScreenScale = false;
     ctx.drawImageInRect(base, new Rect(drawX, drawY, drawSide, drawSide));
     return ctx.getImage();
 }
@@ -2636,20 +2795,98 @@ function pickReverseGeocodeName(placemark, granularity = DEFAULT_USER_SETTINGS.l
     return subLocality || locality || administrativeArea;
 }
 
-// 获取天气数据：实时并发接口 + 按位置与定位粒度隔离缓存 + 弱网降级回退。
+// 去除地名末尾的特别行政区/市/区/县后缀（保留“浦东新区”等新区名及“沙县”等两字地名）。
+function stripLocationSuffix(name) {
+    const s = String(name || "").trim();
+    if (!s) return "";
+    if (s.length > 5 && /特别行政区$/.test(s)) {
+        return s.replace(/特别行政区$/, "");
+    }
+    if (/新区$/.test(s)) {
+        return s;
+    }
+    if (s.length > 2 && /[市区县]$/.test(s)) {
+        return s.slice(0, -1);
+    }
+    return s;
+}
+
+// 判断苹果 reverseGeocode 地名与和风 GeoAPI 地名是否一致或包含。
+function isReverseNameMatchingGeoName(revName, geoName) {
+    const rev = String(revName || "").trim();
+    const geo = String(geoName || "").trim();
+    if (!rev || !geo) return false;
+    if (rev === geo) return true;
+    if (rev.startsWith(geo)) return true;
+    const revBase = stripLocationSuffix(rev);
+    if (revBase.length >= 2 && geo.startsWith(revBase)) return true;
+    return false;
+}
+
+// 根据 showLocationSuffix 开关与定位粒度拼接/选取最终展示地名。
+function resolveDisplayLocationName({
+    geoItem = null,
+    geoName = "",
+    reverseName = "",
+    fallbackName = "",
+    granularity = DEFAULT_USER_SETTINGS.locationGranularity,
+    showLocationSuffix = DEFAULT_USER_SETTINGS.showLocationSuffix,
+} = {}) {
+    const mode = normalizeLocationGranularity(granularity);
+    const withSuffix = Boolean(showLocationSuffix);
+    const geo = String(geoName || (geoItem ? pickGeoLocationName(geoItem, mode) : "") || "").trim();
+    const rev = String(reverseName || "").trim();
+    const fb = String(fallbackName || "").trim();
+
+    if (withSuffix) {
+        if (rev && geo) {
+            const revHasSuffix = /(市|区|县|州|盟|地区|特别行政区)$/.test(rev);
+            if (revHasSuffix && isReverseNameMatchingGeoName(rev, geo)) {
+                return rev;
+            }
+        }
+        if (geo) {
+            const isSar = /^(香港|澳门)$/.test(geo) ||
+                Boolean(geoItem && /特别行政区$/.test(String(geoItem.adm1 || "").trim()));
+            if (
+                mode === "city" &&
+                isGreaterChinaGeoItem(geoItem) &&
+                !isSar &&
+                geo.length >= 2 &&
+                !/(市|自治州|盟|地区|特别行政区)$/.test(geo)
+            ) {
+                return `${geo}市`;
+            }
+            return geo;
+        }
+        if (rev) return rev;
+        return fb || "当前位置";
+    }
+
+    if (geo) return stripLocationSuffix(geo);
+    if (rev) return stripLocationSuffix(rev);
+    if (fb) return stripLocationSuffix(fb);
+    return "当前位置";
+}
+
+// 获取天气数据：实时并发接口 + 按位置/定位粒度/地名后缀隔离缓存 + 弱网降级回退。
 async function getWeatherData(options = {}) {
     if (!CONFIG.useLiveData) return prepareWeatherData(SAMPLE_DATA, "sample:no_live_data");
 
     const opts = options && typeof options === "object" ? options : {};
     const forceRefresh = Boolean(opts.forceRefresh);
     const cacheMode = opts.cacheMode === "hourly" ? "hourly" : "minutes";
+    const userSettings = readUserSettings();
     const locationGranularity = normalizeLocationGranularity(
         opts.locationGranularity !== undefined
             ? opts.locationGranularity
-            : readUserSettings().locationGranularity
+            : userSettings.locationGranularity
     );
+    const showLocationSuffix = typeof opts.showLocationSuffix === "boolean"
+        ? opts.showLocationSuffix
+        : userSettings.showLocationSuffix;
 
-    const loc = await resolveLocation({ locationGranularity });
+    const loc = await resolveLocation({ locationGranularity, showLocationSuffix });
     const locationKey = `${Number(loc.longitude).toFixed(2)},${Number(loc.latitude).toFixed(2)}`;
     const cache = readCache();
     const currentHourKey = getHourKey(new Date());
@@ -2659,6 +2896,11 @@ async function getWeatherData(options = {}) {
         cache &&
         cache.locationGranularity &&
         cache.locationGranularity === locationGranularity
+    );
+    const cacheSuffixMatch = Boolean(
+        cache &&
+        typeof cache.showLocationSuffix === "boolean" &&
+        cache.showLocationSuffix === showLocationSuffix
     );
 
     const maxAgeMs = Math.max(0, Number(CONFIG.cacheMinutes) || 20) * 60 * 1000;
@@ -2676,15 +2918,16 @@ async function getWeatherData(options = {}) {
         isCacheFresh &&
         cacheLocMatch &&
         cacheGranularityMatch &&
+        cacheSuffixMatch &&
         isReliableLocationData(cache.data)
     ) {
         return prepareWeatherData(cache.data, "cache:fresh");
     }
 
     try {
-        const live = await fetchQWeatherData(loc, { locationGranularity });
+        const live = await fetchQWeatherData(loc, { locationGranularity, showLocationSuffix });
         if (isReliableLocationData(live) && live.locationGranularityMatched !== false) {
-            writeCache(live, locationKey, locationGranularity);
+            writeCache(live, locationKey, locationGranularity, showLocationSuffix);
         }
         return prepareWeatherData(live, "live:qweather");
     } catch (error) {
@@ -2711,13 +2954,17 @@ async function fetchQWeatherData(resolvedLoc, options = {}) {
     }
 
     const opts = options && typeof options === "object" ? options : {};
+    const userSettings = readUserSettings();
     const locationGranularity = normalizeLocationGranularity(
         opts.locationGranularity !== undefined
             ? opts.locationGranularity
-            : readUserSettings().locationGranularity
+            : userSettings.locationGranularity
     );
+    const showLocationSuffix = typeof opts.showLocationSuffix === "boolean"
+        ? opts.showLocationSuffix
+        : userSettings.showLocationSuffix;
 
-    const location = resolvedLoc || await resolveLocation({ locationGranularity });
+    const location = resolvedLoc || await resolveLocation({ locationGranularity, showLocationSuffix });
     const { latitude, longitude, name } = location;
     const locationParam = `${Number(longitude).toFixed(2)},${Number(latitude).toFixed(2)}`;
     const base = `https://${host}/v7/weather`;
@@ -2747,6 +2994,7 @@ async function fetchQWeatherData(resolvedLoc, options = {}) {
     checkApiResponse(hourlyRaw, "24h", r => Array.isArray(r.hourly));
     checkApiResponse(dailyRaw, "7d", r => Array.isArray(r.daily));
 
+    let geoItem = null;
     let geoName = "";
     if (
         geoRaw &&
@@ -2754,20 +3002,41 @@ async function fetchQWeatherData(resolvedLoc, options = {}) {
         Array.isArray(geoRaw.location) &&
         geoRaw.location.length > 0
     ) {
-        geoName = pickGeoLocationName(geoRaw.location[0], locationGranularity);
+        geoItem = geoRaw.location[0];
+        geoName = pickGeoLocationName(geoItem, locationGranularity);
     }
 
     const rawName = String(name || "").trim();
+    const reverseName = String(location.reverseName || rawName || "").trim();
     const fallbackName = String(location.fallbackName || "").trim();
     let finalName = rawName;
     if (location.fromGPS || location.fromLastLocation) {
-        finalName = geoName || rawName || fallbackName || "当前位置";
+        finalName = resolveDisplayLocationName({
+            geoItem,
+            geoName,
+            reverseName,
+            fallbackName,
+            granularity: locationGranularity,
+            showLocationSuffix,
+        });
     } else if (!finalName || finalName === "当前位置") {
-        finalName = geoName || fallbackName || finalName || "当前位置";
+        finalName = resolveDisplayLocationName({
+            geoItem,
+            geoName,
+            reverseName: "",
+            fallbackName: fallbackName || finalName,
+            granularity: locationGranularity,
+            showLocationSuffix,
+        });
     }
 
-    const locationMatchesGranularity = location.nameMatchesGranularity === true ||
-        Boolean(location.granularity && location.granularity === locationGranularity);
+    const locationMatchesSuffix = typeof location.showLocationSuffix === "boolean"
+        ? location.showLocationSuffix === showLocationSuffix
+        : !showLocationSuffix;
+    const locationMatchesGranularity = (
+        location.nameMatchesGranularity === true ||
+        Boolean(location.granularity && location.granularity === locationGranularity)
+    ) && locationMatchesSuffix;
     const nameMatchesCurrentGranularity = Boolean(
         finalName &&
         finalName !== "当前位置" &&
@@ -2785,6 +3054,7 @@ async function fetchQWeatherData(resolvedLoc, options = {}) {
             longitude: location.longitude,
             name: String(finalName),
             granularity: locationGranularity,
+            showLocationSuffix,
             timestamp: Date.now(),
         });
     }
@@ -2914,11 +3184,15 @@ function getCurrentLocationWithTimeout(timeoutSeconds = LOCATION_TIMEOUT_SECONDS
 // 解析当前位置（超时/失败时降级读取 last-location 文件或 CONFIG.location，不再直接 throw）。
 async function resolveLocation(options = {}) {
     const opts = options && typeof options === "object" ? options : {};
+    const userSettings = readUserSettings();
     const locationGranularity = normalizeLocationGranularity(
         opts.locationGranularity !== undefined
             ? opts.locationGranularity
-            : readUserSettings().locationGranularity
+            : userSettings.locationGranularity
     );
+    const showLocationSuffix = typeof opts.showLocationSuffix === "boolean"
+        ? opts.showLocationSuffix
+        : userSettings.showLocationSuffix;
     const fallback = CONFIG.location;
     if (!CONFIG.useCurrentLocation) {
         return {
@@ -2939,27 +3213,41 @@ async function resolveLocation(options = {}) {
             }
             const loc = await getCurrentLocationWithTimeout(LOCATION_TIMEOUT_SECONDS);
             if (loc && Number.isFinite(loc.latitude) && Number.isFinite(loc.longitude)) {
-                let displayName = "";
+                let rawReverseName = "";
                 if (typeof Location.reverseGeocode === "function") {
                     try {
                         const geocode = await Location.reverseGeocode(loc.latitude, loc.longitude, "zh_cn");
                         if (geocode && geocode.length > 0) {
-                            displayName = pickReverseGeocodeName(geocode[0], locationGranularity);
+                            rawReverseName = pickReverseGeocodeName(geocode[0], locationGranularity);
                         }
                     } catch (_) {}
                 }
 
                 const prev = readJsonFile(LAST_LOCATION_FILENAME);
                 const prevGranularity = prev && typeof prev.granularity === "string" ? prev.granularity : "";
-                const prevMatchesGranularity = Boolean(prev && prevGranularity && prevGranularity === locationGranularity);
+                const prevSuffixMatched = Boolean(
+                    prev &&
+                    typeof prev.showLocationSuffix === "boolean" &&
+                    prev.showLocationSuffix === showLocationSuffix
+                );
+                const prevMatchesGranularity = Boolean(
+                    prev &&
+                    prevGranularity &&
+                    prevGranularity === locationGranularity &&
+                    prevSuffixMatched
+                );
                 const prevName = prev && prevMatchesGranularity && prev.name ? String(prev.name).trim() : "";
-                const freshName = String(displayName || "").trim();
+                const reverseName = String(rawReverseName || "").trim();
+                const freshName = reverseName
+                    ? (showLocationSuffix ? reverseName : stripLocationSuffix(reverseName))
+                    : "";
                 const hasFreshName = Boolean(freshName);
                 const nameMatchesGranularity = hasFreshName || Boolean(prevName && prevMatchesGranularity);
                 if (hasFreshName) {
                     writeJsonFile(LAST_LOCATION_FILENAME, {
                         name: freshName,
                         granularity: locationGranularity,
+                        showLocationSuffix,
                         latitude: loc.latitude,
                         longitude: loc.longitude,
                         timestamp: Date.now(),
@@ -2968,9 +3256,11 @@ async function resolveLocation(options = {}) {
 
                 return {
                     name: freshName,
+                    reverseName,
                     fallbackName: prevName,
                     hasFreshName,
                     granularity: hasFreshName ? locationGranularity : (prevMatchesGranularity ? prevGranularity : ""),
+                    showLocationSuffix: hasFreshName ? showLocationSuffix : (prevMatchesGranularity ? prev.showLocationSuffix : null),
                     nameMatchesGranularity,
                     latitude: loc.latitude,
                     longitude: loc.longitude,
@@ -2984,16 +3274,21 @@ async function resolveLocation(options = {}) {
     const lastLoc = readJsonFile(LAST_LOCATION_FILENAME);
     if (lastLoc && Number.isFinite(lastLoc.latitude) && Number.isFinite(lastLoc.longitude)) {
         const lastGranularity = typeof lastLoc.granularity === "string" ? lastLoc.granularity : "";
+        const lastSuffixMatched = typeof lastLoc.showLocationSuffix === "boolean" &&
+            lastLoc.showLocationSuffix === showLocationSuffix;
         const lastName = String(lastLoc.name || "").trim();
         const nameMatchesGranularity = Boolean(
             lastName &&
             lastGranularity &&
-            lastGranularity === locationGranularity
+            lastGranularity === locationGranularity &&
+            lastSuffixMatched
         );
         return {
             name: nameMatchesGranularity ? lastName : "",
+            reverseName: nameMatchesGranularity ? lastName : "",
             fallbackName: lastName || String(fallback.name),
             granularity: lastGranularity,
+            showLocationSuffix: typeof lastLoc.showLocationSuffix === "boolean" ? lastLoc.showLocationSuffix : null,
             nameMatchesGranularity,
             latitude: lastLoc.latitude,
             longitude: lastLoc.longitude,
@@ -3040,13 +3335,14 @@ function readCache() {
     return readJsonFile(CACHE_FILENAME);
 }
 
-// 写入本地天气缓存文件（含位置隔离键 locationKey 与定位粒度 locationGranularity）。
-function writeCache(data, locationKey = "", locationGranularity = "") {
+// 写入本地天气缓存文件（含位置隔离键 locationKey、定位粒度 locationGranularity 与地名后缀开关 showLocationSuffix）。
+function writeCache(data, locationKey = "", locationGranularity = "", showLocationSuffix = undefined) {
     const payload = {
         timestamp: Date.now(),
         hourKey: getHourKey(new Date()),
         locationKey: String(locationKey || ""),
         locationGranularity: locationGranularity ? normalizeLocationGranularity(locationGranularity) : "",
+        showLocationSuffix: typeof showLocationSuffix === "boolean" ? showLocationSuffix : null,
         data,
     };
     writeJsonFile(CACHE_FILENAME, payload);
@@ -3627,7 +3923,8 @@ function renderWeatherWidget(family, data, theme = THEME, enableTexture = CONFIG
                 `[weather-widget-qweather] platform=${layout.platform} family=${fam} size=${layout.widgetWidth}x${layout.widgetHeight}`
             );
         }
-        const narrowScale = layout.widgetWidth < 338 ? clamp(layout.widgetWidth / 338, 0.72, 1) : 1;
+        const effectiveWidth = Number.isFinite(layout.effectiveWidgetWidth) ? layout.effectiveWidgetWidth : layout.widgetWidth;
+        const narrowScale = effectiveWidth < 338 ? clamp(effectiveWidth / 338, 0.72, 1) : 1;
         applyWidgetBackground(widget, fam, layout, activeTheme, enableTexture);
         const effectivePadding = layout && layout.padding ? layout.padding : WIDGET_PADDING;
         widget.setPadding(
@@ -3715,7 +4012,7 @@ function makeColorSwatchImage(hex, sizePt = 28) {
 async function presentSettingsMenu({ family, rawData, systemIsDark = false, settings, loadData } = {}) {
     let currentSettings = sanitizeUserSettings(settings);
     let currentData = rawData;
-    let locationGranularityDirty = false;
+    let locationDisplayDirty = false;
 
     if (typeof UITable === "undefined" || typeof UITableRow === "undefined" || typeof Alert === "undefined") {
         return { settings: currentSettings, data: currentData, cancelled: false };
@@ -3745,6 +4042,11 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
         normalizeLocationGranularity(granularity) === "city"
             ? "定位显示：市（市级地名）"
             : "定位显示：区/县（区/县级地名）"
+    );
+    const getLocationSuffixLabel = (showSuffix) => (
+        showSuffix
+            ? "地名后缀：显示（如 西湖区）"
+            : "地名后缀：隐藏（如 西湖）"
     );
     const isDarkSlotActive = (s) => s.appearanceMode === "dark" || (s.appearanceMode === "system" && systemIsDark);
     const applyCurrentWidget = () => {
@@ -4052,8 +4354,29 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                             });
                             if (changed) {
                                 clearWeatherCache();
-                                locationGranularityDirty = true;
+                                locationDisplayDirty = true;
                             }
+                            rebuildRows();
+                            if (typeof table.reload === "function") table.reload();
+                        },
+                    }
+                )
+            );
+
+            // 8.5 地名后缀（市 / 区 / 县）开关
+            table.addRow(
+                createRow(
+                    "地名后缀",
+                    getLocationSuffixLabel(currentSettings.showLocationSuffix),
+                    {
+                        height: 54,
+                        onSelect: async () => {
+                            currentSettings = writeUserSettings({
+                                ...currentSettings,
+                                showLocationSuffix: !currentSettings.showLocationSuffix,
+                            });
+                            clearWeatherCache();
+                            locationDisplayDirty = true;
                             rebuildRows();
                             if (typeof table.reload === "function") table.reload();
                         },
@@ -4147,12 +4470,13 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                             confirm.addCancelAction("取消");
                             const idx = await confirm.presentAlert();
                             if (idx !== 0) return;
-                            const granularityChanged =
-                                currentSettings.locationGranularity !== DEFAULT_USER_SETTINGS.locationGranularity;
+                            const locationDisplayChanged =
+                                currentSettings.locationGranularity !== DEFAULT_USER_SETTINGS.locationGranularity ||
+                                currentSettings.showLocationSuffix !== DEFAULT_USER_SETTINGS.showLocationSuffix;
                             currentSettings = writeUserSettings(DEFAULT_USER_SETTINGS);
-                            if (granularityChanged) {
+                            if (locationDisplayChanged) {
                                 clearWeatherCache();
-                                locationGranularityDirty = true;
+                                locationDisplayDirty = true;
                             }
                             rebuildRows();
                             if (typeof table.reload === "function") table.reload();
@@ -4188,10 +4512,11 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                         forceRefresh: true,
                         cacheMode: currentSettings.cacheMode,
                         locationGranularity: currentSettings.locationGranularity,
+                        showLocationSuffix: currentSettings.showLocationSuffix,
                     });
                     if (freshData) {
                         currentData = freshData;
-                        locationGranularityDirty = false;
+                        locationDisplayDirty = false;
                     }
                 } catch (err) {
                     refreshedOk = false;
@@ -4222,10 +4547,11 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                         forceRefresh: true,
                         cacheMode: currentSettings.cacheMode,
                         locationGranularity: currentSettings.locationGranularity,
+                        showLocationSuffix: currentSettings.showLocationSuffix,
                     });
                     if (freshData) {
                         currentData = freshData;
-                        locationGranularityDirty = false;
+                        locationDisplayDirty = false;
                     }
                 } catch (err) {
                     fetchFailed = true;
@@ -4242,6 +4568,7 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                 `当前生效主题：${activeTheme.label} (${activeTheme.bgHex})`,
                 `外观模式：${getAppearanceLabel(currentSettings.appearanceMode)}`,
                 getLocationGranularityLabel(currentSettings.locationGranularity),
+                getLocationSuffixLabel(currentSettings.showLocationSuffix),
             ];
             if (fetchFailed && fetchErrorMsg) {
                 lines.push(`拉取错误：${fetchErrorMsg}`);
@@ -4256,16 +4583,17 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
         }
 
         if (pendingAction === "preview") {
-            if (locationGranularityDirty && typeof loadData === "function") {
+            if (locationDisplayDirty && typeof loadData === "function") {
                 try {
                     const freshData = await loadData({
                         forceRefresh: true,
                         cacheMode: currentSettings.cacheMode,
                         locationGranularity: currentSettings.locationGranularity,
+                        showLocationSuffix: currentSettings.showLocationSuffix,
                     });
                     if (freshData && isReliableLocationData(freshData)) {
                         currentData = freshData;
-                        locationGranularityDirty = false;
+                        locationDisplayDirty = false;
                     }
                 } catch (_) {}
             }
@@ -4275,16 +4603,17 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
         }
 
         // pendingAction === "done" 或用户下拉关闭菜单
-        if (locationGranularityDirty && typeof loadData === "function") {
+        if (locationDisplayDirty && typeof loadData === "function") {
             try {
                 const freshData = await loadData({
                     forceRefresh: true,
                     cacheMode: currentSettings.cacheMode,
                     locationGranularity: currentSettings.locationGranularity,
+                    showLocationSuffix: currentSettings.showLocationSuffix,
                 });
                 if (freshData && isReliableLocationData(freshData)) {
                     currentData = freshData;
-                    locationGranularityDirty = false;
+                    locationDisplayDirty = false;
                 }
             } catch (_) {}
         }
@@ -4344,6 +4673,7 @@ async function main() {
                 rawData = await getWeatherData({
                     cacheMode: userSettings.cacheMode,
                     locationGranularity: userSettings.locationGranularity,
+                    showLocationSuffix: userSettings.showLocationSuffix,
                 });
             } catch (error) {
                 if (isCredentialConfigError(error)) {
@@ -4475,6 +4805,11 @@ const EXPORTED_API = {
     sanitizeUserSettings,
     readUserSettings,
     writeUserSettings,
+    relativeLuminance,
+    contrastRatio,
+    rgbDistance,
+    ensureHexMinContrast,
+    resolveCustomRainColor,
     buildCustomTheme,
     buildTheme,
     resolveActiveTheme,
@@ -4537,6 +4872,9 @@ const EXPORTED_API = {
     resolveGeoEndpoint,
     pickGeoLocationName,
     pickReverseGeocodeName,
+    stripLocationSuffix,
+    isReverseNameMatchingGeoName,
+    resolveDisplayLocationName,
     getWeatherData,
     fetchQWeatherData,
     fatalConfigError,
@@ -4597,7 +4935,7 @@ if (
         scriptName: typeof Script !== "undefined" && typeof Script.name === "function" ? Script.name() : "",
     })
 ) {
-    main().catch((err) => {
+    globalThis.__WEATHER_MAIN_PROMISE__ = main().catch((err) => {
         console.error("[WeatherWidgetQWeather] Unhandled error:", err);
         try {
             Script.setWidget(buildFatalFallbackWidget(err, THEME));
