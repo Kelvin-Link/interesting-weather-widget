@@ -609,10 +609,15 @@ const VALID_CONDITIONS = [
     "partly_cloudy",
     "cloudy",
     "overcast",
+    "light_rain",
     "rain",
+    "heavy_rain",
     "thunder",
+    "thunder_hail",
     "sleet",
+    "light_snow",
     "snow",
+    "heavy_snow",
     "fog",
     "haze",
     "wind",
@@ -2305,7 +2310,15 @@ function drawWindStream(ctx, x0, yBar, xJoin, thick, curlR, curlDir, sweepDeg, c
     fillCircle(ctx, tx, ty, r, color);
 }
 
-// 11 种天气矢量图标统一渲染器。
+// 双层厚重乌云（后景副云 + bgHex 抠底分离 + 前景主云；用于 heavy_rain / heavy_snow）
+function drawDoubleStormCloud(ctx, px, py, s, cloudHex, cloudSecHex, bgHex) {
+    drawCloud(ctx, px(0.315), py(0.095), 0.560 * s, 0.350 * s, cloudSecHex);
+    const pad = 0.026;
+    drawCloud(ctx, px(0.125 - pad), py(0.200 - pad), (0.680 + pad * 2) * s, (0.400 + pad * 2) * s, bgHex);
+    drawCloud(ctx, px(0.125), py(0.200), 0.680 * s, 0.400 * s, cloudHex);
+}
+
+// 16 种天气矢量图标统一渲染器。
 // 兼容 drawWeatherIcon(ctx, cond, size, theme) 与 drawWeatherIcon(ctx, cond, w, h, theme)。
 function drawWeatherIcon(ctx, cond, w, hOrTheme, maybeTheme) {
     let h = w;
@@ -2354,7 +2367,7 @@ function drawWeatherIcon(ctx, cond, w, hOrTheme, maybeTheme) {
             drawCloud(ctx, px(0.10), py(0.24), 0.72 * s, 0.44 * s, cloudHex);
             break;
         }
-        case "rain": {
+        case "light_rain": {
             drawCloud(ctx, px(0.14), py(0.12), 0.72 * s, 0.45 * s, cloudHex);
             const len = 0.180 * s;
             const thick = Math.max(2, 0.068 * s);
@@ -2363,9 +2376,38 @@ function drawWeatherIcon(ctx, cond, w, hOrTheme, maybeTheme) {
             drawCapsuleDropCentered(ctx, px(0.680), py(0.715), len, thick, 20, rainHex);
             break;
         }
+        case "rain": {
+            drawCloud(ctx, px(0.14), py(0.12), 0.72 * s, 0.45 * s, cloudHex);
+            const len = 0.185 * s;
+            const thick = Math.max(2, 0.064 * s);
+            drawCapsuleDropCentered(ctx, px(0.275), py(0.720), len, thick, 20, rainHex);
+            drawCapsuleDropCentered(ctx, px(0.425), py(0.760), len, thick, 20, rainHex);
+            drawCapsuleDropCentered(ctx, px(0.575), py(0.720), len, thick, 20, rainHex);
+            drawCapsuleDropCentered(ctx, px(0.725), py(0.760), len, thick, 20, rainHex);
+            break;
+        }
+        case "heavy_rain": {
+            drawDoubleStormCloud(ctx, px, py, s, cloudHex, cloudSecHex, bgHex);
+            const len = 0.220 * s;
+            const thick = Math.max(2, 0.070 * s);
+            drawCapsuleDropCentered(ctx, px(0.275), py(0.765), len, thick, 20, rainHex);
+            drawCapsuleDropCentered(ctx, px(0.425), py(0.810), len, thick, 20, rainHex);
+            drawCapsuleDropCentered(ctx, px(0.575), py(0.765), len, thick, 20, rainHex);
+            drawCapsuleDropCentered(ctx, px(0.725), py(0.810), len, thick, 20, rainHex);
+            break;
+        }
         case "thunder": {
             drawCloud(ctx, px(0.14), py(0.12), 0.72 * s, 0.45 * s, cloudHex);
             drawLightning(ctx, ox, oy, s, sunHex, bgHex);
+            break;
+        }
+        case "thunder_hail": {
+            drawCloud(ctx, px(0.14), py(0.12), 0.72 * s, 0.45 * s, cloudHex);
+            drawLightning(ctx, ox, oy, s, sunHex, bgHex);
+            fillCircle(ctx, px(0.265), py(0.735), 0.076 * s, bgHex);
+            fillCircle(ctx, px(0.735), py(0.735), 0.076 * s, bgHex);
+            fillCircle(ctx, px(0.265), py(0.735), 0.056 * s, rainHex);
+            fillCircle(ctx, px(0.735), py(0.735), 0.056 * s, rainHex);
             break;
         }
         case "sleet": {
@@ -2377,11 +2419,27 @@ function drawWeatherIcon(ctx, cond, w, hOrTheme, maybeTheme) {
             fillCircle(ctx, px(0.500), py(0.725), 0.050 * s, sunHex);
             break;
         }
-        case "snow": {
+        case "light_snow": {
             drawCloud(ctx, px(0.14), py(0.12), 0.72 * s, 0.45 * s, cloudHex);
             fillCircle(ctx, px(0.330), py(0.700), 0.052 * s, sunHex);
             fillCircle(ctx, px(0.500), py(0.780), 0.052 * s, sunHex);
             fillCircle(ctx, px(0.670), py(0.700), 0.052 * s, sunHex);
+            break;
+        }
+        case "snow": {
+            drawCloud(ctx, px(0.14), py(0.12), 0.72 * s, 0.45 * s, cloudHex);
+            fillCircle(ctx, px(0.275), py(0.705), 0.050 * s, sunHex);
+            fillCircle(ctx, px(0.425), py(0.780), 0.050 * s, sunHex);
+            fillCircle(ctx, px(0.575), py(0.705), 0.050 * s, sunHex);
+            fillCircle(ctx, px(0.725), py(0.780), 0.050 * s, sunHex);
+            break;
+        }
+        case "heavy_snow": {
+            drawDoubleStormCloud(ctx, px, py, s, cloudHex, cloudSecHex, bgHex);
+            fillCircle(ctx, px(0.270), py(0.735), 0.055 * s, sunHex);
+            fillCircle(ctx, px(0.423), py(0.820), 0.055 * s, sunHex);
+            fillCircle(ctx, px(0.577), py(0.735), 0.055 * s, sunHex);
+            fillCircle(ctx, px(0.730), py(0.820), 0.055 * s, sunHex);
             break;
         }
         case "fog": {
@@ -2863,6 +2921,68 @@ function writeCache(data, locationKey = "") {
     writeJsonFile(CACHE_FILENAME, payload);
 }
 
+// 清除天气数据缓存与全部纸纹背景缓存（保留用户设置与历史定位）。
+function clearWidgetCaches() {
+    const removedFiles = [];
+    const errors = [];
+    if (typeof FileManager === "undefined") {
+        return { removedCount: 0, removedFiles, errors };
+    }
+    try {
+        const fm = FileManager.local();
+        const dir = fm.documentsDirectory();
+        const tryRemove = (name) => {
+            const fullPath = fm.joinPath(dir, name);
+            try {
+                if (fm.fileExists(fullPath) && typeof fm.remove === "function") {
+                    fm.remove(fullPath);
+                    removedFiles.push(name);
+                }
+            } catch (err) {
+                errors.push({ file: name, error: String((err && err.message) || err) });
+            }
+        };
+
+        tryRemove(CACHE_FILENAME);
+
+        if (typeof fm.listContents === "function") {
+            const entries = fm.listContents(dir);
+            if (Array.isArray(entries)) {
+                for (const entry of entries) {
+                    const name = String(entry || "");
+                    if (
+                        name !== SETTINGS_FILENAME &&
+                        name !== LAST_LOCATION_FILENAME &&
+                        name.startsWith("weather-widget-bg-v") &&
+                        name.endsWith(".png")
+                    ) {
+                        tryRemove(name);
+                    }
+                }
+            }
+        }
+    } catch (err) {
+        errors.push({ file: "*", error: String((err && err.message) || err) });
+    }
+    return {
+        removedCount: removedFiles.length,
+        removedFiles,
+        errors,
+    };
+}
+
+// 计算下一次 WidgetKit 建议刷新时间（用于 widget.refreshAfterDate）。
+function computeNextRefreshDate(cacheMode, nowMs = Date.now()) {
+    const baseMs = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
+    if (cacheMode === "hourly") {
+        const nextHour = new Date(baseMs);
+        nextHour.setMinutes(0, 0, 0);
+        return new Date(nextHour.getTime() + 60 * 60 * 1000 + 60 * 1000);
+    }
+    const mins = Math.max(1, Number.isFinite(Number(CONFIG.cacheMinutes)) ? Number(CONFIG.cacheMinutes) : 20);
+    return new Date(baseMs + mins * 60 * 1000);
+}
+
 // 本地小时槽位键（按设备本地时区），格式 YYYYMMDDHH。
 function getHourKey(date) {
     const y = date.getFullYear();
@@ -2938,7 +3058,17 @@ function isDaylightSlot(fxTime, dailyList) {
 }
 
 function isPrecipCondition(cond) {
-    return cond === "rain" || cond === "thunder" || cond === "sleet";
+    return (
+        cond === "light_rain" ||
+        cond === "rain" ||
+        cond === "heavy_rain" ||
+        cond === "thunder" ||
+        cond === "thunder_hail" ||
+        cond === "sleet" ||
+        cond === "light_snow" ||
+        cond === "snow" ||
+        cond === "heavy_snow"
+    );
 }
 
 // 计算温度条分段颜色（夜间/白天/降水逻辑）。
@@ -3000,7 +3130,7 @@ function prepareWeatherData(weather, sourceTag) {
     return prepared;
 }
 
-// 内部天气类型 -> 中文文案（11 类全覆盖）。
+// 内部天气类型 -> 中文文案（16 类全覆盖）。
 function conditionToZhByCond(condition) {
     switch (condition) {
         case "clear":
@@ -3011,14 +3141,24 @@ function conditionToZhByCond(condition) {
             return "多云";
         case "overcast":
             return "阴";
+        case "light_rain":
+            return "小雨";
         case "rain":
             return "雨";
+        case "heavy_rain":
+            return "大雨";
         case "thunder":
             return "雷阵雨";
+        case "thunder_hail":
+            return "雷雨冰雹";
         case "sleet":
             return "雨夹雪";
+        case "light_snow":
+            return "小雪";
         case "snow":
             return "雪";
+        case "heavy_snow":
+            return "大雪";
         case "fog":
             return "雾";
         case "haze":
@@ -3037,7 +3177,7 @@ function parseWindScaleMax(windScale) {
     return Math.max(...matches.map(n => parseInt(n, 10)).filter(Number.isFinite));
 }
 
-// 和风天气码/文案/风速映射到组件 11 类内部天气类型（涵盖 100-999 全编码段与强风升级）。
+// 和风天气码/文案/风速映射到组件 16 类内部天气类型（涵盖 100-999 全编码段、雨雪分级与强风升级）。
 function qweatherToCondition(code, text, windSpeed, windScale) {
     const numCode = parseInt(String(code || "").trim(), 10);
     const desc = String(text || "");
@@ -3051,12 +3191,33 @@ function qweatherToCondition(code, text, windSpeed, windScale) {
         base = "cloudy";
     } else if (numCode === 104 || numCode === 154) {
         base = "overcast";
-    } else if (numCode === 302 || numCode === 303 || numCode === 304) {
+    } else if (numCode === 304) {
+        base = "thunder_hail";
+    } else if (numCode === 302 || numCode === 303) {
         base = "thunder";
     } else if (numCode === 313 || numCode === 404 || numCode === 405 || numCode === 406 || numCode === 456) {
         base = "sleet";
+    } else if (
+        numCode === 301 ||
+        numCode === 307 ||
+        numCode === 308 ||
+        numCode === 310 ||
+        numCode === 311 ||
+        numCode === 312 ||
+        numCode === 315 ||
+        numCode === 316 ||
+        numCode === 317 ||
+        numCode === 318
+    ) {
+        base = "heavy_rain";
+    } else if (numCode === 300 || numCode === 305 || numCode === 309) {
+        base = "light_rain";
     } else if (numCode >= 300 && numCode <= 399) {
         base = "rain";
+    } else if (numCode === 402 || numCode === 403 || numCode === 409 || numCode === 410) {
+        base = "heavy_snow";
+    } else if (numCode === 400 || numCode === 407) {
+        base = "light_snow";
     } else if (numCode >= 400 && numCode <= 499) {
         base = "snow";
     } else if (numCode === 500 || numCode === 501 || numCode === 509 || numCode === 510 || numCode === 514 || numCode === 515) {
@@ -3074,9 +3235,14 @@ function qweatherToCondition(code, text, windSpeed, windScale) {
         base = "haze";
     } else {
         // 未知或 900/901/999 兜底：文本关键词优先
-        if (/雷/.test(desc)) base = "thunder";
+        if (/雷/.test(desc) && /冰雹/.test(desc)) base = "thunder_hail";
+        else if (/雷/.test(desc)) base = "thunder";
         else if (/(雨夹雪|冻雨)/.test(desc)) base = "sleet";
+        else if (/(大到暴雨|大暴雨|特大暴雨|极端降雨|强阵雨|暴雨|大雨|中到大雨)/.test(desc)) base = "heavy_rain";
+        else if (/(毛毛雨|细雨|小雨|阵雨)/.test(desc) && !/小到中雨/.test(desc)) base = "light_rain";
         else if (/雨/.test(desc)) base = "rain";
+        else if (/(大到暴雪|暴雪|大雪|中到大雪)/.test(desc)) base = "heavy_snow";
+        else if (/(小雪|阵雪)/.test(desc) && !/小到中雪/.test(desc)) base = "light_snow";
         else if (/雪/.test(desc)) base = "snow";
         else if (/雾/.test(desc)) base = "fog";
         else if (/(霾|沙|尘)/.test(desc)) base = "haze";
@@ -3440,6 +3606,7 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
             currentSettings.enableSpeckleTexture,
             { macContinuityMode: currentSettings.macContinuityMode }
         );
+        widget.refreshAfterDate = computeNextRefreshDate(currentSettings.cacheMode);
         if (typeof Script !== "undefined" && typeof Script.setWidget === "function") {
             Script.setWidget(widget);
         }
@@ -3684,7 +3851,7 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                 )
             );
 
-            // 6. 温度单位
+            // 7. 温度单位
             table.addRow(
                 createRow(
                     "温度单位",
@@ -3703,7 +3870,7 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                 )
             );
 
-            // 7. 缓存策略
+            // 8. 缓存策略
             table.addRow(
                 createRow(
                     "缓存策略",
@@ -3724,7 +3891,7 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                 )
             );
 
-            // 8. 立即刷新并预览
+            // 9. 立即刷新并预览
             table.addRow(
                 createRow(
                     "立即刷新并预览",
@@ -3739,7 +3906,22 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                 )
             );
 
-            // 9. 预览当前效果
+            // 10. 清除缓存并强制刷新
+            table.addRow(
+                createRow(
+                    "清除缓存并强制刷新",
+                    "清除天气与背景纹理缓存，重新拉取并预览（保留设置与定位）",
+                    {
+                        height: 54,
+                        dismissOnSelect: true,
+                        onSelect: () => {
+                            pendingAction = "clear_cache_refresh";
+                        },
+                    }
+                )
+            );
+
+            // 11. 预览当前效果
             table.addRow(
                 createRow(
                     "预览当前效果",
@@ -3754,7 +3936,7 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                 )
             );
 
-            // 10. 恢复默认设置
+            // 12. 恢复默认设置
             table.addRow(
                 createRow(
                     "恢复默认设置",
@@ -3765,7 +3947,7 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                         onSelect: async () => {
                             const confirm = new Alert();
                             confirm.title = "恢复默认设置";
-                            confirm.message = "确定将主题、纹理、温度单位和缓存策略恢复为默认值吗？";
+                            confirm.message = "确定将主题、纹理、Mac 桌面适配、温度单位和缓存策略恢复为默认值吗？";
                             if (typeof confirm.addDestructiveAction === "function") {
                                 confirm.addDestructiveAction("恢复默认");
                             } else {
@@ -3782,7 +3964,7 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                 )
             );
 
-            // 10. 完成并保存
+            // 13. 完成并保存
             table.addRow(
                 createRow(
                     "完成并保存",
@@ -3825,6 +4007,49 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                 const widget = applyCurrentWidget();
                 await presentWidgetPreview(widget, fam);
             }
+            continue;
+        }
+
+        if (pendingAction === "clear_cache_refresh") {
+            const cleared = clearWidgetCaches();
+            currentSettings = writeUserSettings(currentSettings);
+            currentSettings = readUserSettings();
+
+            let fetchFailed = false;
+            let fetchErrorMsg = "";
+            if (typeof loadData === "function") {
+                try {
+                    const freshData = await loadData({
+                        forceRefresh: true,
+                        cacheMode: currentSettings.cacheMode,
+                    });
+                    if (freshData) {
+                        currentData = freshData;
+                    }
+                } catch (err) {
+                    fetchFailed = true;
+                    fetchErrorMsg = String((err && err.message) || err || "请检查网络或和风凭据后重试。");
+                }
+            }
+
+            const widget = applyCurrentWidget();
+            const activeTheme = resolveActiveTheme(currentSettings, systemIsDark);
+            const diagAlert = new Alert();
+            diagAlert.title = fetchFailed ? "缓存已清除（拉取失败）" : "缓存已清除并刷新";
+            const lines = [
+                `已清除缓存文件：${cleared.removedCount} 个`,
+                `当前生效主题：${activeTheme.label} (${activeTheme.bgHex})`,
+                `外观模式：${getAppearanceLabel(currentSettings.appearanceMode)}`,
+            ];
+            if (fetchFailed && fetchErrorMsg) {
+                lines.push(`拉取错误：${fetchErrorMsg}`);
+            }
+            lines.push("提示：返回桌面后若系统尚未重绘，可稍等片刻或重新进入桌面触发刷新。");
+            diagAlert.message = lines.join("\n");
+            diagAlert.addCancelAction("知道了");
+            await diagAlert.presentAlert();
+
+            await presentWidgetPreview(widget, fam);
             continue;
         }
 
@@ -3935,6 +4160,7 @@ async function main() {
                         userSettings.enableSpeckleTexture,
                         { logMetrics: isDevBranch(), macContinuityMode: userSettings.macContinuityMode }
                     );
+                    widget.refreshAfterDate = computeNextRefreshDate(userSettings.cacheMode);
                     if (typeof Script !== "undefined") {
                         Script.setWidget(widget);
                         Script.complete();
@@ -3950,6 +4176,7 @@ async function main() {
                     userSettings.enableSpeckleTexture,
                     { logMetrics: !runsInWidget || isDevBranch(), macContinuityMode: userSettings.macContinuityMode }
                 );
+                widget.refreshAfterDate = computeNextRefreshDate(userSettings.cacheMode);
 
                 if (!runsInWidget) {
                     await presentWidgetPreview(widget, family);
@@ -4065,6 +4292,7 @@ const EXPORTED_API = {
     fillPolygon,
     drawPill,
     drawCloud,
+    drawDoubleStormCloud,
     drawCapsuleDropCentered,
     drawLightning,
     drawWindStream,
@@ -4086,6 +4314,8 @@ const EXPORTED_API = {
     writeJsonFile,
     readCache,
     writeCache,
+    clearWidgetCaches,
+    computeNextRefreshDate,
     getHourKey,
     isReliableLocationData,
     buildFetchFallbackData,
