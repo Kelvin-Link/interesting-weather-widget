@@ -20,6 +20,7 @@ const DEFAULT_USER_SETTINGS = Object.freeze({
     macContinuityMode: false,      // boolean: constrain inner width/padding for macOS iPhone Continuity widgets
     cacheMode: "minutes",          // "minutes" | "hourly"
     tempUnit: "C",                 // "C" | "F"
+    locationGranularity: "district", // "district" | "city"
 });
 
 const THEME_PRESETS = Object.freeze({
@@ -385,6 +386,12 @@ function getSelectableThemeIds() {
     return [...Object.keys(THEME_PRESETS), "custom"];
 }
 
+function normalizeLocationGranularity(value, fallback = DEFAULT_USER_SETTINGS.locationGranularity) {
+    const raw = String(value || "").trim().toLowerCase();
+    if (raw === "city" || raw === "district") return raw;
+    return fallback === "city" ? "city" : "district";
+}
+
 function sanitizeUserSettings(raw) {
     const src = raw && typeof raw === "object" ? raw : {};
     const selectableIds = getSelectableThemeIds();
@@ -411,6 +418,10 @@ function sanitizeUserSettings(raw) {
     const tempUnit = ["C", "F"].includes(src.tempUnit)
         ? src.tempUnit
         : DEFAULT_USER_SETTINGS.tempUnit;
+    const locationGranularity = normalizeLocationGranularity(
+        src.locationGranularity,
+        DEFAULT_USER_SETTINGS.locationGranularity
+    );
 
     return {
         appearanceMode,
@@ -422,6 +433,7 @@ function sanitizeUserSettings(raw) {
         macContinuityMode,
         cacheMode,
         tempUnit,
+        locationGranularity,
     };
 }
 
@@ -2559,20 +2571,95 @@ function createQWeatherRequest(url, token, key) {
     return req;
 }
 
-// 获取天气数据：实时并发接口 + 按位置隔离缓存 + 弱网降级回退。
+function isMunicipalityName(name) {
+    return /^(北京|上海|重庆|天津)市?$/.test(String(name || "").trim());
+}
+
+function isGreaterChinaGeoItem(geoItem) {
+    if (!geoItem || typeof geoItem !== "object") return false;
+    const country = String(geoItem.country || "").trim();
+    const countryLower = country.toLowerCase();
+    if (countryLower) {
+        return (
+            country === "中国" ||
+            country === "中国香港" ||
+            country === "中国澳门" ||
+            country === "中国台湾" ||
+            country === "香港" ||
+            country === "澳门" ||
+            country === "台湾" ||
+            countryLower === "china" ||
+            countryLower === "cn" ||
+            countryLower === "prc" ||
+            countryLower === "hong kong" ||
+            countryLower === "hongkong" ||
+            countryLower === "hk" ||
+            countryLower === "macao" ||
+            countryLower === "macau" ||
+            countryLower === "mo" ||
+            countryLower === "taiwan" ||
+            countryLower === "tw"
+        );
+    }
+    const adm1 = String(geoItem.adm1 || "").trim();
+    return isMunicipalityName(adm1) || /(省|自治区|特别行政区)$/.test(adm1);
+}
+
+// 从和风 GeoAPI 返回对象中按粒度提取地名（兼顾直辖市与海外城市）。
+function pickGeoLocationName(geoItem, granularity = DEFAULT_USER_SETTINGS.locationGranularity) {
+    if (!geoItem || typeof geoItem !== "object") return "";
+    const mode = normalizeLocationGranularity(granularity);
+    const name = String(geoItem.name || "").trim();
+    const adm2 = String(geoItem.adm2 || "").trim();
+    const adm1 = String(geoItem.adm1 || "").trim();
+    if (mode === "city") {
+        if (isGreaterChinaGeoItem(geoItem)) {
+            if (isMunicipalityName(adm1)) return adm1;
+            if (adm2) return adm2;
+            return name || adm1;
+        }
+        return name || adm2 || adm1;
+    }
+    return name || adm2 || adm1;
+}
+
+// 从苹果 reverseGeocode 返回对象中按粒度提取地名（兼顾直辖市）。
+function pickReverseGeocodeName(placemark, granularity = DEFAULT_USER_SETTINGS.locationGranularity) {
+    if (!placemark || typeof placemark !== "object") return "";
+    const mode = normalizeLocationGranularity(granularity);
+    const locality = String(placemark.locality || "").trim();
+    const subLocality = String(placemark.subLocality || "").trim();
+    const administrativeArea = String(placemark.administrativeArea || "").trim();
+    if (mode === "city") {
+        return locality || administrativeArea || subLocality;
+    }
+    return subLocality || locality || administrativeArea;
+}
+
+// 获取天气数据：实时并发接口 + 按位置与定位粒度隔离缓存 + 弱网降级回退。
 async function getWeatherData(options = {}) {
     if (!CONFIG.useLiveData) return prepareWeatherData(SAMPLE_DATA, "sample:no_live_data");
 
     const opts = options && typeof options === "object" ? options : {};
     const forceRefresh = Boolean(opts.forceRefresh);
     const cacheMode = opts.cacheMode === "hourly" ? "hourly" : "minutes";
+    const locationGranularity = normalizeLocationGranularity(
+        opts.locationGranularity !== undefined
+            ? opts.locationGranularity
+            : readUserSettings().locationGranularity
+    );
 
-    const loc = await resolveLocation();
+    const loc = await resolveLocation({ locationGranularity });
     const locationKey = `${Number(loc.longitude).toFixed(2)},${Number(loc.latitude).toFixed(2)}`;
     const cache = readCache();
     const currentHourKey = getHourKey(new Date());
     const cacheHourKey = cache && typeof cache.hourKey === "string" ? cache.hourKey : null;
     const cacheLocMatch = !cache || !cache.locationKey || cache.locationKey === locationKey;
+    const cacheGranularityMatch = Boolean(
+        cache &&
+        cache.locationGranularity &&
+        cache.locationGranularity === locationGranularity
+    );
 
     const maxAgeMs = Math.max(0, Number(CONFIG.cacheMinutes) || 20) * 60 * 1000;
     const ageMs = cache && Number.isFinite(cache.timestamp) && cache.timestamp > 0
@@ -2588,15 +2675,16 @@ async function getWeatherData(options = {}) {
         cache.data &&
         isCacheFresh &&
         cacheLocMatch &&
+        cacheGranularityMatch &&
         isReliableLocationData(cache.data)
     ) {
         return prepareWeatherData(cache.data, "cache:fresh");
     }
 
     try {
-        const live = await fetchQWeatherData(loc);
-        if (isReliableLocationData(live)) {
-            writeCache(live, locationKey);
+        const live = await fetchQWeatherData(loc, { locationGranularity });
+        if (isReliableLocationData(live) && live.locationGranularityMatched !== false) {
+            writeCache(live, locationKey, locationGranularity);
         }
         return prepareWeatherData(live, "live:qweather");
     } catch (error) {
@@ -2609,7 +2697,7 @@ async function getWeatherData(options = {}) {
 }
 
 // 并发调用和风天气接口（now + 24h + 7d + 可选 GeoAPI）并转换为组件数据结构。
-async function fetchQWeatherData(resolvedLoc) {
+async function fetchQWeatherData(resolvedLoc, options = {}) {
     const token = CONFIG.qweatherToken;
     const key = CONFIG.qweatherKey;
     const host = normalizeApiHost(CONFIG.qweatherApiHost);
@@ -2622,7 +2710,14 @@ async function fetchQWeatherData(resolvedLoc) {
         throw fatalConfigError("请先在小组件参数中填写可用的和风 API Host");
     }
 
-    const location = resolvedLoc || await resolveLocation();
+    const opts = options && typeof options === "object" ? options : {};
+    const locationGranularity = normalizeLocationGranularity(
+        opts.locationGranularity !== undefined
+            ? opts.locationGranularity
+            : readUserSettings().locationGranularity
+    );
+
+    const location = resolvedLoc || await resolveLocation({ locationGranularity });
     const { latitude, longitude, name } = location;
     const locationParam = `${Number(longitude).toFixed(2)},${Number(latitude).toFixed(2)}`;
     const base = `https://${host}/v7/weather`;
@@ -2659,22 +2754,37 @@ async function fetchQWeatherData(resolvedLoc) {
         Array.isArray(geoRaw.location) &&
         geoRaw.location.length > 0
     ) {
-        const g = geoRaw.location[0];
-        geoName = String(g.name || g.adm2 || g.adm1 || "").trim();
+        geoName = pickGeoLocationName(geoRaw.location[0], locationGranularity);
     }
 
-    let finalName = String(name || "").trim();
-    if (location.fromGPS && location.hasFreshName === false) {
-        finalName = geoName || String(location.fallbackName || "").trim() || finalName || "当前位置";
+    const rawName = String(name || "").trim();
+    const fallbackName = String(location.fallbackName || "").trim();
+    let finalName = rawName;
+    if (location.fromGPS || location.fromLastLocation) {
+        finalName = geoName || rawName || fallbackName || "当前位置";
     } else if (!finalName || finalName === "当前位置") {
-        finalName = geoName || String(location.fallbackName || "").trim() || finalName || "当前位置";
+        finalName = geoName || fallbackName || finalName || "当前位置";
     }
 
-    if (location.fromGPS && finalName && finalName !== "当前位置") {
+    const locationMatchesGranularity = location.nameMatchesGranularity === true ||
+        Boolean(location.granularity && location.granularity === locationGranularity);
+    const nameMatchesCurrentGranularity = Boolean(
+        finalName &&
+        finalName !== "当前位置" &&
+        (
+            geoName ||
+            location.hasFreshName ||
+            locationMatchesGranularity ||
+            (!location.fromGPS && !location.fromLastLocation)
+        )
+    );
+
+    if ((location.fromGPS || location.fromLastLocation) && nameMatchesCurrentGranularity) {
         writeJsonFile(LAST_LOCATION_FILENAME, {
             latitude: location.latitude,
             longitude: location.longitude,
             name: String(finalName),
+            granularity: locationGranularity,
             timestamp: Date.now(),
         });
     }
@@ -2719,6 +2829,7 @@ async function fetchQWeatherData(resolvedLoc) {
         startHour,
         daily: dailyData,
         locationReliable: location.locationReliable !== false,
+        locationGranularityMatched: nameMatchesCurrentGranularity,
     };
 }
 
@@ -2801,7 +2912,13 @@ function getCurrentLocationWithTimeout(timeoutSeconds = LOCATION_TIMEOUT_SECONDS
 }
 
 // 解析当前位置（超时/失败时降级读取 last-location 文件或 CONFIG.location，不再直接 throw）。
-async function resolveLocation() {
+async function resolveLocation(options = {}) {
+    const opts = options && typeof options === "object" ? options : {};
+    const locationGranularity = normalizeLocationGranularity(
+        opts.locationGranularity !== undefined
+            ? opts.locationGranularity
+            : readUserSettings().locationGranularity
+    );
     const fallback = CONFIG.location;
     if (!CONFIG.useCurrentLocation) {
         return {
@@ -2815,7 +2932,9 @@ async function resolveLocation() {
 
     if (typeof Location !== "undefined" && typeof Location.current === "function") {
         try {
-            if (typeof Location.setAccuracyToThreeKilometers === "function") {
+            if (locationGranularity === "district" && typeof Location.setAccuracyToKilometer === "function") {
+                Location.setAccuracyToKilometer();
+            } else if (typeof Location.setAccuracyToThreeKilometers === "function") {
                 Location.setAccuracyToThreeKilometers();
             }
             const loc = await getCurrentLocationWithTimeout(LOCATION_TIMEOUT_SECONDS);
@@ -2825,23 +2944,22 @@ async function resolveLocation() {
                     try {
                         const geocode = await Location.reverseGeocode(loc.latitude, loc.longitude, "zh_cn");
                         if (geocode && geocode.length > 0) {
-                            const first = geocode[0];
-                            displayName =
-                                first.locality ||
-                                first.subLocality ||
-                                first.administrativeArea ||
-                                "";
+                            displayName = pickReverseGeocodeName(geocode[0], locationGranularity);
                         }
                     } catch (_) {}
                 }
 
                 const prev = readJsonFile(LAST_LOCATION_FILENAME);
-                const prevName = prev && prev.name ? String(prev.name).trim() : "";
+                const prevGranularity = prev && typeof prev.granularity === "string" ? prev.granularity : "";
+                const prevMatchesGranularity = Boolean(prev && prevGranularity && prevGranularity === locationGranularity);
+                const prevName = prev && prevMatchesGranularity && prev.name ? String(prev.name).trim() : "";
                 const freshName = String(displayName || "").trim();
                 const hasFreshName = Boolean(freshName);
+                const nameMatchesGranularity = hasFreshName || Boolean(prevName && prevMatchesGranularity);
                 if (hasFreshName) {
                     writeJsonFile(LAST_LOCATION_FILENAME, {
                         name: freshName,
+                        granularity: locationGranularity,
                         latitude: loc.latitude,
                         longitude: loc.longitude,
                         timestamp: Date.now(),
@@ -2852,6 +2970,8 @@ async function resolveLocation() {
                     name: freshName,
                     fallbackName: prevName,
                     hasFreshName,
+                    granularity: hasFreshName ? locationGranularity : (prevMatchesGranularity ? prevGranularity : ""),
+                    nameMatchesGranularity,
                     latitude: loc.latitude,
                     longitude: loc.longitude,
                     locationReliable: true,
@@ -2863,8 +2983,18 @@ async function resolveLocation() {
 
     const lastLoc = readJsonFile(LAST_LOCATION_FILENAME);
     if (lastLoc && Number.isFinite(lastLoc.latitude) && Number.isFinite(lastLoc.longitude)) {
+        const lastGranularity = typeof lastLoc.granularity === "string" ? lastLoc.granularity : "";
+        const lastName = String(lastLoc.name || "").trim();
+        const nameMatchesGranularity = Boolean(
+            lastName &&
+            lastGranularity &&
+            lastGranularity === locationGranularity
+        );
         return {
-            name: String(lastLoc.name || fallback.name),
+            name: nameMatchesGranularity ? lastName : "",
+            fallbackName: lastName || String(fallback.name),
+            granularity: lastGranularity,
+            nameMatchesGranularity,
             latitude: lastLoc.latitude,
             longitude: lastLoc.longitude,
             locationReliable: true,
@@ -2910,15 +3040,30 @@ function readCache() {
     return readJsonFile(CACHE_FILENAME);
 }
 
-// 写入本地天气缓存文件（含位置隔离键 locationKey）。
-function writeCache(data, locationKey = "") {
+// 写入本地天气缓存文件（含位置隔离键 locationKey 与定位粒度 locationGranularity）。
+function writeCache(data, locationKey = "", locationGranularity = "") {
     const payload = {
         timestamp: Date.now(),
         hourKey: getHourKey(new Date()),
         locationKey: String(locationKey || ""),
+        locationGranularity: locationGranularity ? normalizeLocationGranularity(locationGranularity) : "",
         data,
     };
     writeJsonFile(CACHE_FILENAME, payload);
+}
+
+// 仅清除天气数据缓存（保留背景纹理、用户设置与历史定位坐标）。
+function clearWeatherCache() {
+    if (typeof FileManager === "undefined") return false;
+    try {
+        const fm = FileManager.local();
+        const fullPath = fm.joinPath(fm.documentsDirectory(), CACHE_FILENAME);
+        if (fm.fileExists(fullPath) && typeof fm.remove === "function") {
+            fm.remove(fullPath);
+            return true;
+        }
+    } catch (_) {}
+    return false;
 }
 
 // 清除天气数据缓存与全部纸纹背景缓存（保留用户设置与历史定位）。
@@ -3570,6 +3715,7 @@ function makeColorSwatchImage(hex, sizePt = 28) {
 async function presentSettingsMenu({ family, rawData, systemIsDark = false, settings, loadData } = {}) {
     let currentSettings = sanitizeUserSettings(settings);
     let currentData = rawData;
+    let locationGranularityDirty = false;
 
     if (typeof UITable === "undefined" || typeof UITableRow === "undefined" || typeof Alert === "undefined") {
         return { settings: currentSettings, data: currentData, cancelled: false };
@@ -3595,6 +3741,11 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
         return `${preview.label} (${preview.bgHex})`;
     };
     const getCacheModeLabel = (mode) => (mode === "hourly" ? "整点小时缓存" : `${CONFIG.cacheMinutes} 分钟智能缓存`);
+    const getLocationGranularityLabel = (granularity) => (
+        normalizeLocationGranularity(granularity) === "city"
+            ? "定位显示：市（市级地名）"
+            : "定位显示：区/县（区/县级地名）"
+    );
     const isDarkSlotActive = (s) => s.appearanceMode === "dark" || (s.appearanceMode === "system" && systemIsDark);
     const applyCurrentWidget = () => {
         const activeTheme = resolveActiveTheme(currentSettings, systemIsDark);
@@ -3684,6 +3835,20 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
         const idx = await alert.presentAlert();
         if (idx === 0) return "minutes";
         if (idx === 1) return "hourly";
+        return null;
+    };
+
+    const pickLocationGranularity = async () => {
+        const current = normalizeLocationGranularity(currentSettings.locationGranularity);
+        const alert = new Alert();
+        alert.title = "定位显示粒度";
+        alert.message = "切换后将自动清除旧的天气地名缓存，下次刷新立即生效。";
+        alert.addAction(`${current === "district" ? "✓ " : ""}定位显示：区/县`);
+        alert.addAction(`${current === "city" ? "✓ " : ""}定位显示：市`);
+        alert.addCancelAction("取消");
+        const idx = await alert.presentAlert();
+        if (idx === 0) return "district";
+        if (idx === 1) return "city";
         return null;
     };
 
@@ -3870,7 +4035,33 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                 )
             );
 
-            // 8. 缓存策略
+            // 8. 定位显示粒度（市 / 区县）
+            table.addRow(
+                createRow(
+                    "定位显示",
+                    getLocationGranularityLabel(currentSettings.locationGranularity),
+                    {
+                        height: 54,
+                        onSelect: async () => {
+                            const nextGranularity = await pickLocationGranularity();
+                            if (!nextGranularity) return;
+                            const changed = nextGranularity !== currentSettings.locationGranularity;
+                            currentSettings = writeUserSettings({
+                                ...currentSettings,
+                                locationGranularity: nextGranularity,
+                            });
+                            if (changed) {
+                                clearWeatherCache();
+                                locationGranularityDirty = true;
+                            }
+                            rebuildRows();
+                            if (typeof table.reload === "function") table.reload();
+                        },
+                    }
+                )
+            );
+
+            // 9. 缓存策略
             table.addRow(
                 createRow(
                     "缓存策略",
@@ -3891,7 +4082,7 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                 )
             );
 
-            // 9. 立即刷新并预览
+            // 10. 立即刷新并预览
             table.addRow(
                 createRow(
                     "立即刷新并预览",
@@ -3906,7 +4097,7 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                 )
             );
 
-            // 10. 清除缓存并强制刷新
+            // 11. 清除缓存并强制刷新
             table.addRow(
                 createRow(
                     "清除缓存并强制刷新",
@@ -3921,7 +4112,7 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                 )
             );
 
-            // 11. 预览当前效果
+            // 12. 预览当前效果
             table.addRow(
                 createRow(
                     "预览当前效果",
@@ -3936,18 +4127,18 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                 )
             );
 
-            // 12. 恢复默认设置
+            // 13. 恢复默认设置
             table.addRow(
                 createRow(
                     "恢复默认设置",
-                    "重置为暖阳黄 / 深灰夜色 / 跟随系统 / 摄氏度",
+                    "重置为暖阳黄 / 深灰夜色 / 跟随系统 / 摄氏度 / 区/县",
                     {
                         height: 54,
                         titleColor: "#C0392B",
                         onSelect: async () => {
                             const confirm = new Alert();
                             confirm.title = "恢复默认设置";
-                            confirm.message = "确定将主题、纹理、Mac 桌面适配、温度单位和缓存策略恢复为默认值吗？";
+                            confirm.message = "确定将主题、纹理、Mac 桌面适配、温度单位、定位显示和缓存策略恢复为默认值吗？";
                             if (typeof confirm.addDestructiveAction === "function") {
                                 confirm.addDestructiveAction("恢复默认");
                             } else {
@@ -3956,7 +4147,13 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                             confirm.addCancelAction("取消");
                             const idx = await confirm.presentAlert();
                             if (idx !== 0) return;
+                            const granularityChanged =
+                                currentSettings.locationGranularity !== DEFAULT_USER_SETTINGS.locationGranularity;
                             currentSettings = writeUserSettings(DEFAULT_USER_SETTINGS);
+                            if (granularityChanged) {
+                                clearWeatherCache();
+                                locationGranularityDirty = true;
+                            }
                             rebuildRows();
                             if (typeof table.reload === "function") table.reload();
                         },
@@ -3964,7 +4161,7 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                 )
             );
 
-            // 13. 完成并保存
+            // 14. 完成并保存
             table.addRow(
                 createRow(
                     "完成并保存",
@@ -3990,9 +4187,11 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                     const freshData = await loadData({
                         forceRefresh: true,
                         cacheMode: currentSettings.cacheMode,
+                        locationGranularity: currentSettings.locationGranularity,
                     });
                     if (freshData) {
                         currentData = freshData;
+                        locationGranularityDirty = false;
                     }
                 } catch (err) {
                     refreshedOk = false;
@@ -4022,9 +4221,11 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                     const freshData = await loadData({
                         forceRefresh: true,
                         cacheMode: currentSettings.cacheMode,
+                        locationGranularity: currentSettings.locationGranularity,
                     });
                     if (freshData) {
                         currentData = freshData;
+                        locationGranularityDirty = false;
                     }
                 } catch (err) {
                     fetchFailed = true;
@@ -4040,6 +4241,7 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                 `已清除缓存文件：${cleared.removedCount} 个`,
                 `当前生效主题：${activeTheme.label} (${activeTheme.bgHex})`,
                 `外观模式：${getAppearanceLabel(currentSettings.appearanceMode)}`,
+                getLocationGranularityLabel(currentSettings.locationGranularity),
             ];
             if (fetchFailed && fetchErrorMsg) {
                 lines.push(`拉取错误：${fetchErrorMsg}`);
@@ -4054,12 +4256,38 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
         }
 
         if (pendingAction === "preview") {
+            if (locationGranularityDirty && typeof loadData === "function") {
+                try {
+                    const freshData = await loadData({
+                        forceRefresh: true,
+                        cacheMode: currentSettings.cacheMode,
+                        locationGranularity: currentSettings.locationGranularity,
+                    });
+                    if (freshData && isReliableLocationData(freshData)) {
+                        currentData = freshData;
+                        locationGranularityDirty = false;
+                    }
+                } catch (_) {}
+            }
             const widget = applyCurrentWidget();
             await presentWidgetPreview(widget, fam);
             continue;
         }
 
         // pendingAction === "done" 或用户下拉关闭菜单
+        if (locationGranularityDirty && typeof loadData === "function") {
+            try {
+                const freshData = await loadData({
+                    forceRefresh: true,
+                    cacheMode: currentSettings.cacheMode,
+                    locationGranularity: currentSettings.locationGranularity,
+                });
+                if (freshData && isReliableLocationData(freshData)) {
+                    currentData = freshData;
+                    locationGranularityDirty = false;
+                }
+            } catch (_) {}
+        }
         return {
             settings: currentSettings,
             data: currentData,
@@ -4113,7 +4341,10 @@ async function main() {
         if (!shouldStopRender) {
             let rawData;
             try {
-                rawData = await getWeatherData({ cacheMode: userSettings.cacheMode });
+                rawData = await getWeatherData({
+                    cacheMode: userSettings.cacheMode,
+                    locationGranularity: userSettings.locationGranularity,
+                });
             } catch (error) {
                 if (isCredentialConfigError(error)) {
                     await presentCredentialSetup(error);
@@ -4240,6 +4471,7 @@ const EXPORTED_API = {
     IS_DEV_BRANCH,
     normalizeHexColor,
     getSelectableThemeIds,
+    normalizeLocationGranularity,
     sanitizeUserSettings,
     readUserSettings,
     writeUserSettings,
@@ -4303,6 +4535,8 @@ const EXPORTED_API = {
     makeDailyConditionIcon,
     isLegacyPublicHost,
     resolveGeoEndpoint,
+    pickGeoLocationName,
+    pickReverseGeocodeName,
     getWeatherData,
     fetchQWeatherData,
     fatalConfigError,
@@ -4314,6 +4548,7 @@ const EXPORTED_API = {
     writeJsonFile,
     readCache,
     writeCache,
+    clearWeatherCache,
     clearWidgetCaches,
     computeNextRefreshDate,
     getHourKey,
