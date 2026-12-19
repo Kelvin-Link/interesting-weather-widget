@@ -1901,7 +1901,6 @@ function makeTimelineLabels(width, totalSections, barHeight, largeMode, startHou
     const activeTheme = theme || THEME;
     const w = Math.max(40, Math.round(width));
     const height = TUNE.timeline.labelsCanvasHeight;
-    const n = Math.max(1, Number(totalSections) || 24);
     const baseHour = Number.isFinite(Number(startHour))
         ? ((Number(startHour) % 24) + 24) % 24
         : new Date().getHours();
@@ -1917,13 +1916,15 @@ function makeTimelineLabels(width, totalSections, barHeight, largeMode, startHou
 
     const capInset = barHeight / 2;
     const usableWidth = Math.max(1, w - capInset * 2);
-    const sectionWidth = usableWidth / n;
-    const offsets = [0, ...TUNE.timeline.labelsMarks].filter(o => o < n);
+    const marks = TUNE.timeline.labelsMarks; // "现在" + 7 个刻度 = 8 个等距对称时间标签
+    const slotCount = marks.length + 1;
+    const step = usableWidth / Math.max(1, slotCount - 1);
     const rectWidth = TUNE.timeline.labelsRectWidth * 2;
 
-    for (const offset of offsets) {
-        const label = offset === 0 ? "现在" : String((baseHour + offset) % 24);
-        const x = capInset + (offset + 0.5) * sectionWidth;
+    for (let i = 0; i < slotCount; i++) {
+        const offset = i === 0 ? 0 : marks[i - 1];
+        const label = i === 0 ? "现在" : String((baseHour + offset) % 24);
+        const x = capInset + step * i;
         ctx.drawTextInRect(label, new Rect(x - rectWidth / 2, 2, rectWidth, height));
     }
 
