@@ -12,9 +12,12 @@ const BG_SPECKLE_VERSION = "v5";
 
 const DEFAULT_USER_SETTINGS = Object.freeze({
     appearanceMode: "system",      // "system" | "light" | "dark"
-    lightThemeId: "amber",         // "amber" | "gray" | "blue" | "custom"
+    lightThemeId: "amber",         // any key in THEME_PRESETS | "custom"
     customBgHex: "",               // validated "#RRGGBB" when lightThemeId === "custom"
+    darkThemeId: "dark",           // any key in THEME_PRESETS | "custom"
+    customDarkBgHex: "",           // validated "#RRGGBB" when darkThemeId === "custom"
     enableSpeckleTexture: true,    // boolean
+    macContinuityMode: false,      // boolean: constrain inner width/padding for macOS iPhone Continuity widgets
     cacheMode: "minutes",          // "minutes" | "hourly"
     tempUnit: "C",                 // "C" | "F"
 });
@@ -43,28 +46,43 @@ const THEME_PRESETS = Object.freeze({
         iconSunHex: "#FEFFF8",
         iconRainHex: "#3FC4FF",
     }),
-    dark: Object.freeze({
-        id: "dark",
-        cacheKey: "dark",
-        isDark: true,
-        isLightThemeOption: false,
-        label: "深灰夜色",
-        bgHex: "#2E3238",
-        tempAccent: "#FFC21A",
-        textPrimary: "#F4F6F8",
-        textSecondary: "#8B9098",
-        timelineBase: "#945400",
-        timelineRain: "#39AEE8",
-        timelineNight: "#3A3F47",
-        timelineNightText: "#FEFFF8",
-        timelineNightDark: "#2A2E35",
-        timelineNightLight: "#666D78",
-        timelineDayDark: "#7A4500",
-        timelineDayLight: "#A8670E",
-        iconCloudHex: "#FCB200",
-        iconCloudSecondaryHex: "#9C6A00",
-        iconSunHex: "#FEFFF8",
-        iconRainHex: "#39AEE8",
+    crane: Object.freeze({
+        id: "crane", cacheKey: "crane", isDark: false, isLightThemeOption: true, label: "丹顶鹤",
+        bgHex: "#FFFFFF",
+        tempAccent: "#C92A2A",
+        textPrimary: "#18181A",
+        textSecondary: "#686C73",
+        timelineBase: "#D9DDE3",
+        timelineRain: "#3A8EBF",
+        timelineNight: "#1C1D21",
+        timelineNightText: "#FFFFFF",
+        timelineNightDark: "#111215",
+        timelineNightLight: "#34363D",
+        timelineDayDark: "#C4C9D2",
+        timelineDayLight: "#E7EAEF",
+        iconCloudHex: "#18181A",
+        iconCloudSecondaryHex: "#80858E",
+        iconSunHex: "#C92A2A",
+        iconRainHex: "#2E7DAE",
+    }),
+    washi: Object.freeze({
+        id: "washi", cacheKey: "washi", isDark: false, isLightThemeOption: true, label: "宣纸墨韵",
+        bgHex: "#F2ECE1",
+        tempAccent: "#B83B28",
+        textPrimary: "#24211E",
+        textSecondary: "#736B60",
+        timelineBase: "#DDD4C3",
+        timelineRain: "#6BA2C7",
+        timelineNight: "#2C2926",
+        timelineNightText: "#F5F0E6",
+        timelineNightDark: "#1D1B19",
+        timelineNightLight: "#4C4742",
+        timelineDayDark: "#C5B9A4",
+        timelineDayLight: "#E3DACB",
+        iconCloudHex: "#2B2723",
+        iconCloudSecondaryHex: "#877E72",
+        iconSunHex: "#D4522E",
+        iconRainHex: "#357CA5",
     }),
     gray: Object.freeze({
         id: "gray",
@@ -89,6 +107,139 @@ const THEME_PRESETS = Object.freeze({
         iconSunHex: "#A5A5A5",
         iconRainHex: "#949494",
     }),
+    matcha: Object.freeze({
+        id: "matcha", cacheKey: "matcha", isDark: false, isLightThemeOption: true, label: "青岚抹茶",
+        bgHex: "#C7D3BE",
+        tempAccent: "#1D2C1F",
+        textPrimary: "#1D2C1F",
+        textSecondary: "#4D614F",
+        timelineBase: "#A4B599",
+        timelineRain: "#58A4C8",
+        timelineNight: "#2C3B30",
+        timelineNightText: "#F4F7F0",
+        timelineNightDark: "#1E2B22",
+        timelineNightLight: "#435648",
+        timelineDayDark: "#889C7C",
+        timelineDayLight: "#B0C0A5",
+        iconCloudHex: "#223325",
+        iconCloudSecondaryHex: "#607562",
+        iconSunHex: "#D47E16",
+        iconRainHex: "#267BA8",
+    }),
+    glacier: Object.freeze({
+        id: "glacier", cacheKey: "glacier", isDark: false, isLightThemeOption: true, label: "北欧冰雾",
+        bgHex: "#CBDCE6",
+        tempAccent: "#152A3B",
+        textPrimary: "#152A3B",
+        textSecondary: "#496578",
+        timelineBase: "#A4C0D1",
+        timelineRain: "#55A5D6",
+        timelineNight: "#1F3648",
+        timelineNightText: "#F0F6FA",
+        timelineNightDark: "#132433",
+        timelineNightLight: "#35536B",
+        timelineDayDark: "#83A7BE",
+        timelineDayLight: "#B2CAD9",
+        iconCloudHex: "#1B3447",
+        iconCloudSecondaryHex: "#628299",
+        iconSunHex: "#D47C15",
+        iconRainHex: "#1D77B0",
+    }),
+    sakura: Object.freeze({
+        id: "sakura", cacheKey: "sakura", isDark: false, isLightThemeOption: true, label: "暮樱烟粉",
+        bgHex: "#E5CDD0",
+        tempAccent: "#3A1E28",
+        textPrimary: "#3A1E28",
+        textSecondary: "#78535E",
+        timelineBase: "#CCAAB0",
+        timelineRain: "#689EC7",
+        timelineNight: "#3D242E",
+        timelineNightText: "#FBF2F4",
+        timelineNightDark: "#29161E",
+        timelineNightLight: "#5B3B48",
+        timelineDayDark: "#B38B93",
+        timelineDayLight: "#D6B8BD",
+        iconCloudHex: "#42232F",
+        iconCloudSecondaryHex: "#8F6A76",
+        iconSunHex: "#C8661B",
+        iconRainHex: "#3176A3",
+    }),
+    terracotta: Object.freeze({
+        id: "terracotta", cacheKey: "terracotta", isDark: true, isLightThemeOption: true, label: "落日陶土",
+        bgHex: "#9C3F29",
+        tempAccent: "#FDE3A0",
+        textPrimary: "#FFF8EE",
+        textSecondary: "#F0C8B6",
+        timelineBase: "#7B2F1D",
+        timelineRain: "#2A78A0",
+        timelineNight: "#381D17",
+        timelineNightText: "#FFF8EE",
+        timelineNightDark: "#24110D",
+        timelineNightLight: "#542E25",
+        timelineDayDark: "#682616",
+        timelineDayLight: "#8A3824",
+        iconCloudHex: "#FFF6EA",
+        iconCloudSecondaryHex: "#DDA894",
+        iconSunHex: "#FAD85E",
+        iconRainHex: "#72D2F7",
+    }),
+    burgundy: Object.freeze({
+        id: "burgundy", cacheKey: "burgundy", isDark: true, isLightThemeOption: true, label: "微醺酒红",
+        bgHex: "#52202B",
+        tempAccent: "#F5C97B",
+        textPrimary: "#FAF2EE",
+        textSecondary: "#BE929B",
+        timelineBase: "#6E2C3B",
+        timelineRain: "#2C759E",
+        timelineNight: "#301219",
+        timelineNightText: "#FAF2EE",
+        timelineNightDark: "#210B10",
+        timelineNightLight: "#4D222C",
+        timelineDayDark: "#541E2B",
+        timelineDayLight: "#823848",
+        iconCloudHex: "#F7ECE8",
+        iconCloudSecondaryHex: "#C497A0",
+        iconSunHex: "#F7CC6B",
+        iconRainHex: "#64C6F2",
+    }),
+    espresso: Object.freeze({
+        id: "espresso", cacheKey: "espresso", isDark: true, isLightThemeOption: true, label: "焙茶摩卡",
+        bgHex: "#3B312B",
+        tempAccent: "#F4A950",
+        textPrimary: "#F7F1E8",
+        textSecondary: "#AB9C90",
+        timelineBase: "#574437",
+        timelineRain: "#2D7FA8",
+        timelineNight: "#241D19",
+        timelineNightText: "#F7F1E8",
+        timelineNightDark: "#181310",
+        timelineNightLight: "#3D322C",
+        timelineDayDark: "#47362B",
+        timelineDayLight: "#6E5646",
+        iconCloudHex: "#F4ECE2",
+        iconCloudSecondaryHex: "#B5A395",
+        iconSunHex: "#F5B749",
+        iconRainHex: "#5EC2EE",
+    }),
+    pine: Object.freeze({
+        id: "pine", cacheKey: "pine", isDark: true, isLightThemeOption: true, label: "松烟黛绿",
+        bgHex: "#1E3A30",
+        tempAccent: "#EBD078",
+        textPrimary: "#F2F5F0",
+        textSecondary: "#8AA89B",
+        timelineBase: "#284F41",
+        timelineRain: "#287BA3",
+        timelineNight: "#13261F",
+        timelineNightText: "#EBF2EC",
+        timelineNightDark: "#0C1A15",
+        timelineNightLight: "#264238",
+        timelineDayDark: "#1B3B2F",
+        timelineDayLight: "#356654",
+        iconCloudHex: "#EEF4EE",
+        iconCloudSecondaryHex: "#90AFA1",
+        iconSunHex: "#F2CE5B",
+        iconRainHex: "#5CC4F0",
+    }),
     blue: Object.freeze({
         id: "blue",
         cacheKey: "blue",
@@ -111,6 +262,29 @@ const THEME_PRESETS = Object.freeze({
         iconCloudSecondaryHex: "#B8C9E1",
         iconSunHex: "#F8E060",
         iconRainHex: "#3FC4FF",
+    }),
+    dark: Object.freeze({
+        id: "dark",
+        cacheKey: "dark",
+        isDark: true,
+        isLightThemeOption: false,
+        label: "深灰夜色",
+        bgHex: "#2E3238",
+        tempAccent: "#FFC21A",
+        textPrimary: "#F4F6F8",
+        textSecondary: "#8B9098",
+        timelineBase: "#945400",
+        timelineRain: "#39AEE8",
+        timelineNight: "#3A3F47",
+        timelineNightText: "#FEFFF8",
+        timelineNightDark: "#2A2E35",
+        timelineNightLight: "#666D78",
+        timelineDayDark: "#7A4500",
+        timelineDayLight: "#A8670E",
+        iconCloudHex: "#FCB200",
+        iconCloudSecondaryHex: "#9C6A00",
+        iconSunHex: "#FEFFF8",
+        iconRainHex: "#39AEE8",
     }),
 });
 
@@ -207,18 +381,30 @@ function normalizeHexColor(raw) {
     return `#${hex}`;
 }
 
+function getSelectableThemeIds() {
+    return [...Object.keys(THEME_PRESETS), "custom"];
+}
+
 function sanitizeUserSettings(raw) {
     const src = raw && typeof raw === "object" ? raw : {};
+    const selectableIds = getSelectableThemeIds();
     const appearanceMode = ["system", "light", "dark"].includes(src.appearanceMode)
         ? src.appearanceMode
         : DEFAULT_USER_SETTINGS.appearanceMode;
-    const lightThemeId = ["amber", "gray", "blue", "custom"].includes(src.lightThemeId)
+    const lightThemeId = selectableIds.includes(src.lightThemeId)
         ? src.lightThemeId
         : DEFAULT_USER_SETTINGS.lightThemeId;
     const customBgHex = normalizeHexColor(src.customBgHex);
+    const darkThemeId = selectableIds.includes(src.darkThemeId)
+        ? src.darkThemeId
+        : DEFAULT_USER_SETTINGS.darkThemeId;
+    const customDarkBgHex = normalizeHexColor(src.customDarkBgHex);
     const enableSpeckleTexture = typeof src.enableSpeckleTexture === "boolean"
         ? src.enableSpeckleTexture
         : DEFAULT_USER_SETTINGS.enableSpeckleTexture;
+    const macContinuityMode = typeof src.macContinuityMode === "boolean"
+        ? src.macContinuityMode
+        : DEFAULT_USER_SETTINGS.macContinuityMode;
     const cacheMode = ["minutes", "hourly"].includes(src.cacheMode)
         ? src.cacheMode
         : DEFAULT_USER_SETTINGS.cacheMode;
@@ -230,7 +416,10 @@ function sanitizeUserSettings(raw) {
         appearanceMode,
         lightThemeId,
         customBgHex,
+        darkThemeId,
+        customDarkBgHex,
         enableSpeckleTexture,
+        macContinuityMode,
         cacheMode,
         tempUnit,
     };
@@ -277,9 +466,9 @@ function materializeTheme(spec) {
     };
 }
 
-function buildCustomTheme(hex) {
+function buildCustomTheme(hex, fallbackIsDark = false) {
     const norm = normalizeHexColor(hex);
-    if (!norm) return buildTheme(false);
+    if (!norm) return buildTheme(Boolean(fallbackIsDark));
 
     const { r, g, b } = hexToRgb(norm);
     const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
@@ -340,7 +529,7 @@ function buildTheme(isDark, options) {
     if (options && options.themeId) {
         const themeId = String(options.themeId).trim().toLowerCase();
         if (themeId === "custom") {
-            return buildCustomTheme(options.customBgHex);
+            return buildCustomTheme(options.customBgHex, Boolean(isDark));
         }
         if (Object.prototype.hasOwnProperty.call(THEME_PRESETS, themeId)) {
             return materializeTheme(THEME_PRESETS[themeId]);
@@ -351,11 +540,12 @@ function buildTheme(isDark, options) {
 
 function resolveActiveTheme(settings, systemIsDark = false) {
     const clean = sanitizeUserSettings(settings);
-    if (clean.appearanceMode === "dark") {
-        return buildTheme(true);
-    }
-    if (clean.appearanceMode === "system" && systemIsDark) {
-        return buildTheme(true);
+    const useDarkSlot = clean.appearanceMode === "dark" || (clean.appearanceMode === "system" && Boolean(systemIsDark));
+    if (useDarkSlot) {
+        return buildTheme(true, {
+            themeId: clean.darkThemeId,
+            customBgHex: clean.customDarkBgHex,
+        });
     }
     return buildTheme(false, {
         themeId: clean.lightThemeId,
@@ -746,6 +936,10 @@ function getPaperGrainConfig(isDarkOrTheme) {
         const key = isDarkOrTheme.trim().toLowerCase();
         if (key === "amber" || key === "light") return BG_PAPER_GRAIN_LIGHT;
         if (key === "dark") return BG_PAPER_GRAIN_DARK;
+        const customMatch = key.match(/^custom-([0-9a-f]{6})$/i);
+        if (customMatch) {
+            return getPaperGrainConfig(buildCustomTheme(`#${customMatch[1]}`));
+        }
         if (Object.prototype.hasOwnProperty.call(THEME_PRESETS, key)) {
             return getPaperGrainConfig(THEME_PRESETS[key]);
         }
@@ -762,13 +956,23 @@ function getPaperGrainConfig(isDarkOrTheme) {
         );
         if (bgHex) {
             const { r, g, b } = hexToRgb(bgHex);
-            const isCool = b >= r;
-            const hi = isDarkOrTheme.isDark
-                ? (isCool ? [2.6, 2.9, 3.2] : [2.8, 2.9, 3.0])
-                : (isCool ? [2.4, 2.6, 2.8] : [2.5, 2.6, 2.4]);
-            const sh = isDarkOrTheme.isDark
-                ? (isCool ? [-2.6, -2.9, -3.2] : [-2.8, -2.9, -3.0])
-                : (isCool ? [-2.4, -2.6, -2.8] : [-2.5, -2.6, -2.4]);
+            let hi;
+            let sh;
+            if (r >= 250 && g >= 250 && b >= 250) {
+                hi = [0, 0, 0];
+                sh = [-2.6, -2.6, -2.6];
+            } else if (r === g && g === b) {
+                hi = [2.4, 2.4, 2.4];
+                sh = [-2.6, -2.6, -2.6];
+            } else {
+                const isCool = b >= r;
+                hi = isDarkOrTheme.isDark
+                    ? (isCool ? [2.6, 2.9, 3.2] : [2.8, 2.9, 3.0])
+                    : (isCool ? [2.4, 2.6, 2.8] : [2.5, 2.6, 2.4]);
+                sh = isDarkOrTheme.isDark
+                    ? (isCool ? [-2.6, -2.9, -3.2] : [-2.8, -2.9, -3.0])
+                    : (isCool ? [-2.4, -2.6, -2.8] : [-2.5, -2.6, -2.4]);
+            }
             return {
                 ...BG_PAPER_GRAIN_BASE,
                 baseRgb: [r, g, b],
@@ -1099,11 +1303,17 @@ function makeSpeckledBackgroundImage(width, height, isDarkOrTheme = IS_DARK_MODE
     }
 
     const grainCfg = getPaperGrainConfig(isDarkOrTheme);
-    const theme = isDarkOrTheme && typeof isDarkOrTheme === "object"
-        ? isDarkOrTheme
-        : (typeof isDarkOrTheme === "string"
-            ? buildTheme(isDarkOrTheme === "dark", { themeId: isDarkOrTheme })
-            : buildTheme(Boolean(isDarkOrTheme)));
+    let theme;
+    if (isDarkOrTheme && typeof isDarkOrTheme === "object") {
+        theme = isDarkOrTheme;
+    } else if (typeof isDarkOrTheme === "string") {
+        const customMatch = isDarkOrTheme.trim().match(/^custom-([0-9a-f]{6})$/i);
+        theme = customMatch
+            ? buildCustomTheme(`#${customMatch[1]}`)
+            : buildTheme(isDarkOrTheme === "dark", { themeId: isDarkOrTheme });
+    } else {
+        theme = buildTheme(Boolean(isDarkOrTheme));
+    }
     const ctx = new DrawContext();
     ctx.size = new Size(w, h);
     ctx.opaque = true;
@@ -1180,10 +1390,13 @@ function applyWidgetBackground(widget, family, layout, theme = THEME, enableText
 // 渲染顶部信息区（温度、地点、天气名、主图标）。
 function buildHeader(container, weather, largeMode, layout, theme = THEME) {
     const activeTheme = theme || THEME;
-    const widgetWidth = layout && Number.isFinite(layout.widgetWidth)
+    const rawWidgetWidth = layout && Number.isFinite(layout.widgetWidth)
         ? layout.widgetWidth
         : layout.renderedBarWidth + TARGET_OUTER_SIDE_MARGIN * 2;
-    const headerScale = widgetWidth < 338 ? clamp(widgetWidth / 338, 0.76, 1) : 1;
+    const effectiveWidgetWidth = layout && layout.macContinuityMode
+        ? Math.min(rawWidgetWidth, 324)
+        : rawWidgetWidth;
+    const headerScale = effectiveWidgetWidth < 338 ? clamp(effectiveWidgetWidth / 338, 0.76, 1) : 1;
 
     const alignRow = container.addStack();
     alignRow.layoutHorizontally();
@@ -1600,7 +1813,25 @@ function getWidgetSize(family, screenOrDevice, maybeDevice) {
 }
 
 // 计算当前组件布局尺寸（长条宽高、绘制倍率、平台与组件总宽）。
-function getLayoutMetrics(familyOrLargeMode, screenOrDevice, maybeDevice) {
+function applyMacContinuityLayout(layout, family, macContinuityMode = false) {
+    if (!macContinuityMode || !layout || layout.platform !== "iphone") {
+        return layout;
+    }
+    const fam = resolveFamilyArg(family || layout.family);
+    if (fam === "small") {
+        return layout;
+    }
+    const safeRenderedBarWidth = Math.min(layout.renderedBarWidth, 296);
+    return {
+        ...layout,
+        renderedBarWidth: safeRenderedBarWidth,
+        barWidth: safeRenderedBarWidth * 2,
+        macContinuityMode: true,
+        padding: { top: 20, left: 0, bottom: 16, right: 0 },
+    };
+}
+
+function getLayoutMetrics(familyOrLargeMode, screenOrDevice, maybeDevice, options) {
     const { screenSize, deviceInfo } = resolveScreenAndDevice(screenOrDevice, maybeDevice);
     const family = resolveFamilyArg(familyOrLargeMode);
     const largeMode = family === "large" || family === "extraLarge";
@@ -1610,7 +1841,7 @@ function getLayoutMetrics(familyOrLargeMode, screenOrDevice, maybeDevice) {
     const renderedBarWidth = Math.round(
         clamp(contentWidth - TARGET_OUTER_SIDE_MARGIN * 2, 220, contentWidth)
     );
-    return {
+    const baseLayout = {
         platform,
         family,
         widgetWidth: size.w,
@@ -1619,6 +1850,9 @@ function getLayoutMetrics(familyOrLargeMode, screenOrDevice, maybeDevice) {
         barWidth: renderedBarWidth * 2,
         barHeight: largeMode ? TUNE.timeline.baseHeightLarge : TUNE.timeline.baseHeightMedium,
     };
+    return options && options.macContinuityMode
+        ? applyMacContinuityLayout(baseLayout, family, true)
+        : baseLayout;
 }
 
 // 计算当前机型下 widget 的可用内容宽度。
@@ -3072,7 +3306,11 @@ function renderWeatherWidget(family, data, theme = THEME, enableTexture = CONFIG
         buildSmallWidget(widget, displayData, activeTheme, enableTexture);
     } else {
         const isLarge = fam === "large" || fam === "extraLarge";
-        const layout = getLayoutMetrics(fam);
+        const layout = applyMacContinuityLayout(
+            getLayoutMetrics(fam),
+            fam,
+            Boolean(opts.macContinuityMode)
+        );
         if (opts.logMetrics) {
             console.log(
                 `[weather-widget-qweather] platform=${layout.platform} family=${fam} size=${layout.widgetWidth}x${layout.widgetHeight}`
@@ -3080,11 +3318,12 @@ function renderWeatherWidget(family, data, theme = THEME, enableTexture = CONFIG
         }
         const narrowScale = layout.widgetWidth < 338 ? clamp(layout.widgetWidth / 338, 0.72, 1) : 1;
         applyWidgetBackground(widget, fam, layout, activeTheme, enableTexture);
+        const effectivePadding = layout && layout.padding ? layout.padding : WIDGET_PADDING;
         widget.setPadding(
-            WIDGET_PADDING.top,
-            WIDGET_PADDING.left,
-            WIDGET_PADDING.bottom,
-            WIDGET_PADDING.right
+            effectivePadding.top,
+            effectivePadding.left,
+            effectivePadding.bottom,
+            effectivePadding.right
         );
 
         const mainStack = widget.addStack();
@@ -3176,20 +3415,31 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
         if (mode === "dark") return "始终深色";
         return "跟随系统";
     };
-    const getLightThemePreview = (s) => buildTheme(false, {
-        themeId: s.lightThemeId,
-        customBgHex: s.customBgHex,
-    });
-    const getLightThemeLabel = (s) => {
-        const preview = getLightThemePreview(s);
+    const getSlotThemePreview = (s, isDarkSlot) => (isDarkSlot
+        ? buildTheme(true, {
+            themeId: s.darkThemeId,
+            customBgHex: s.customDarkBgHex,
+        })
+        : buildTheme(false, {
+            themeId: s.lightThemeId,
+            customBgHex: s.customBgHex,
+        }));
+    const getSlotThemeLabel = (s, isDarkSlot) => {
+        const preview = getSlotThemePreview(s, isDarkSlot);
         return `${preview.label} (${preview.bgHex})`;
     };
     const getCacheModeLabel = (mode) => (mode === "hourly" ? "整点小时缓存" : `${CONFIG.cacheMinutes} 分钟智能缓存`);
-    const isLockedDark = (s) => s.appearanceMode === "dark" || (s.appearanceMode === "system" && systemIsDark);
+    const isDarkSlotActive = (s) => s.appearanceMode === "dark" || (s.appearanceMode === "system" && systemIsDark);
     const applyCurrentWidget = () => {
         const activeTheme = resolveActiveTheme(currentSettings, systemIsDark);
         const displayData = applyTempUnitToWeatherData(currentData, currentSettings.tempUnit);
-        const widget = renderWeatherWidget(fam, displayData, activeTheme, currentSettings.enableSpeckleTexture);
+        const widget = renderWeatherWidget(
+            fam,
+            displayData,
+            activeTheme,
+            currentSettings.enableSpeckleTexture,
+            { macContinuityMode: currentSettings.macContinuityMode }
+        );
         if (typeof Script !== "undefined" && typeof Script.setWidget === "function") {
             Script.setWidget(widget);
         }
@@ -3210,24 +3460,32 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
         return null;
     };
 
-    const pickLightTheme = async () => {
+    const pickSlotTheme = async (isDarkSlot) => {
+        const presetList = Object.values(THEME_PRESETS);
+        const currentId = isDarkSlot ? currentSettings.darkThemeId : currentSettings.lightThemeId;
+        const currentCustomHex = isDarkSlot ? currentSettings.customDarkBgHex : currentSettings.customBgHex;
+
         const alert = new Alert();
-        alert.title = "选择浅色主题";
-        alert.addAction("暖阳黄 (#FCB200)");
-        alert.addAction("极简雾灰 (#E3E3E3)");
-        alert.addAction("深海藏青 (#204680)");
-        alert.addAction("自定义背景色 (#RRGGBB)...");
+        alert.title = isDarkSlot ? "选择深色主题" : "选择浅色主题";
+        for (const preset of presetList) {
+            const prefix = currentId === preset.id ? "✓ " : "";
+            alert.addAction(`${prefix}${preset.label} (${preset.bgHex})`);
+        }
+        const customPrefix = currentId === "custom" ? "✓ " : "";
+        alert.addAction(`${customPrefix}自定义背景色 (#RRGGBB)...`);
         alert.addCancelAction("取消");
+
         const idx = await alert.presentAlert();
-        if (idx === 0) return { lightThemeId: "amber" };
-        if (idx === 1) return { lightThemeId: "gray" };
-        if (idx === 2) return { lightThemeId: "blue" };
-        if (idx === 3) {
+        if (idx >= 0 && idx < presetList.length) {
+            const pickedId = presetList[idx].id;
+            return isDarkSlot ? { darkThemeId: pickedId } : { lightThemeId: pickedId };
+        }
+        if (idx === presetList.length) {
             const hexAlert = new Alert();
             hexAlert.title = "自定义背景色";
             hexAlert.message = "请输入十六进制颜色值，如 #204680 或 #E3E3E3";
             if (typeof hexAlert.addTextField === "function") {
-                hexAlert.addTextField("#RRGGBB", currentSettings.customBgHex || "#FCB200");
+                hexAlert.addTextField("#RRGGBB", currentCustomHex || (isDarkSlot ? "#2E3238" : "#FCB200"));
             }
             hexAlert.addAction("确定");
             hexAlert.addCancelAction("取消");
@@ -3243,7 +3501,9 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                 await errAlert.presentAlert();
                 return null;
             }
-            return { lightThemeId: "custom", customBgHex: norm };
+            return isDarkSlot
+                ? { darkThemeId: "custom", customDarkBgHex: norm }
+                : { lightThemeId: "custom", customBgHex: norm };
         }
         return null;
     };
@@ -3304,7 +3564,9 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                 table.removeAllRows();
             }
             const activeTheme = resolveActiveTheme(currentSettings, systemIsDark);
-            const darkLockedSuffix = isLockedDark(currentSettings) ? "（当前为深色模式）" : "";
+            const darkActive = isDarkSlotActive(currentSettings);
+            const lightInactiveSuffix = darkActive ? "（当前使用深色主题）" : "";
+            const darkInactiveSuffix = !darkActive ? "（当前使用浅色主题）" : "";
 
             // 1. Header row
             table.addRow(
@@ -3336,17 +3598,17 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                 )
             );
 
-            // 3. 浅色主题（带色块预览）
-            const previewTheme = getLightThemePreview(currentSettings);
+            // 3. 浅色主题（带色块预览，支持全部 13 套主题 + 自定义）
+            const lightPreviewTheme = getSlotThemePreview(currentSettings, false);
             table.addRow(
                 createRow(
                     "浅色主题",
-                    `${getLightThemeLabel(currentSettings)}${darkLockedSuffix}`,
+                    `${getSlotThemeLabel(currentSettings, false)}${lightInactiveSuffix}`,
                     {
                         height: 58,
-                        swatchHex: previewTheme.bgHex,
+                        swatchHex: lightPreviewTheme.bgHex,
                         onSelect: async () => {
-                            const patch = await pickLightTheme();
+                            const patch = await pickSlotTheme(false);
                             if (!patch) return;
                             currentSettings = writeUserSettings({
                                 ...currentSettings,
@@ -3359,7 +3621,30 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                 )
             );
 
-            // 4. 纸感斑点纹理
+            // 4. 深色主题（带色块预览，支持全部 13 套主题 + 自定义）
+            const darkPreviewTheme = getSlotThemePreview(currentSettings, true);
+            table.addRow(
+                createRow(
+                    "深色主题",
+                    `${getSlotThemeLabel(currentSettings, true)}${darkInactiveSuffix}`,
+                    {
+                        height: 58,
+                        swatchHex: darkPreviewTheme.bgHex,
+                        onSelect: async () => {
+                            const patch = await pickSlotTheme(true);
+                            if (!patch) return;
+                            currentSettings = writeUserSettings({
+                                ...currentSettings,
+                                ...patch,
+                            });
+                            rebuildRows();
+                            if (typeof table.reload === "function") table.reload();
+                        },
+                    }
+                )
+            );
+
+            // 5. 纸感斑点纹理
             table.addRow(
                 createRow(
                     "纸感斑点纹理",
@@ -3378,7 +3663,28 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                 )
             );
 
-            // 5. 温度单位
+            // 6. Mac 桌面适配（iPhone 连续互通小组件安全宽度）
+            table.addRow(
+                createRow(
+                    "Mac 桌面适配",
+                    currentSettings.macContinuityMode
+                        ? "已开启 · 开启后收紧内容宽度，防止 Mac 连续互通切边"
+                        : "已关闭 · 默认关闭，保持 iPhone 原生满幅布局",
+                    {
+                        height: 54,
+                        onSelect: async () => {
+                            currentSettings = writeUserSettings({
+                                ...currentSettings,
+                                macContinuityMode: !currentSettings.macContinuityMode,
+                            });
+                            rebuildRows();
+                            if (typeof table.reload === "function") table.reload();
+                        },
+                    }
+                )
+            );
+
+            // 6. 温度单位
             table.addRow(
                 createRow(
                     "温度单位",
@@ -3397,7 +3703,7 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                 )
             );
 
-            // 6. 缓存策略
+            // 7. 缓存策略
             table.addRow(
                 createRow(
                     "缓存策略",
@@ -3418,7 +3724,7 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                 )
             );
 
-            // 7. 立即刷新并预览
+            // 8. 立即刷新并预览
             table.addRow(
                 createRow(
                     "立即刷新并预览",
@@ -3433,7 +3739,7 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                 )
             );
 
-            // 8. 预览当前效果
+            // 9. 预览当前效果
             table.addRow(
                 createRow(
                     "预览当前效果",
@@ -3448,11 +3754,11 @@ async function presentSettingsMenu({ family, rawData, systemIsDark = false, sett
                 )
             );
 
-            // 9. 恢复默认设置
+            // 10. 恢复默认设置
             table.addRow(
                 createRow(
                     "恢复默认设置",
-                    "重置为暖阳黄 / 跟随系统 / 摄氏度",
+                    "重置为暖阳黄 / 深灰夜色 / 跟随系统 / 摄氏度",
                     {
                         height: 54,
                         titleColor: "#C0392B",
@@ -3627,7 +3933,7 @@ async function main() {
                         displayData,
                         activeTheme,
                         userSettings.enableSpeckleTexture,
-                        { logMetrics: isDevBranch() }
+                        { logMetrics: isDevBranch(), macContinuityMode: userSettings.macContinuityMode }
                     );
                     if (typeof Script !== "undefined") {
                         Script.setWidget(widget);
@@ -3642,7 +3948,7 @@ async function main() {
                     displayData,
                     activeTheme,
                     userSettings.enableSpeckleTexture,
-                    { logMetrics: !runsInWidget || isDevBranch() }
+                    { logMetrics: !runsInWidget || isDevBranch(), macContinuityMode: userSettings.macContinuityMode }
                 );
 
                 if (!runsInWidget) {
@@ -3706,6 +4012,7 @@ const EXPORTED_API = {
     SAMPLE_DATA,
     IS_DEV_BRANCH,
     normalizeHexColor,
+    getSelectableThemeIds,
     sanitizeUserSettings,
     readUserSettings,
     writeUserSettings,
@@ -3745,6 +4052,7 @@ const EXPORTED_API = {
     makeTextImage,
     fitImageSize,
     buildTimeline,
+    applyMacContinuityLayout,
     getLayoutMetrics,
     getWidgetContentWidth,
     getWidgetWidthByDevice,
