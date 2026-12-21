@@ -1,6 +1,6 @@
-// QWeather 启动器（极简防变砖版 + 24h 节流自动更新）：
-// 1) 桌面小组件刷新且本地脚本已存在时：24 小时内直接本地秒开（不请求网络）；超过 24 小时静默检查一次更新（5s 短超时，失败后 1 小时内冷却不再请求）
-// 2) App 内运行或本地脚本缺失时始终拉取线上最新脚本（12s 超时），校验通过后备份旧版(.bak)再更新
+// QWeather 启动器（极简防变砖版 + 24h 节流自动更新 + App 态双文件并行同步）：
+// 1) 桌面小组件刷新且本地脚本已存在时：24 小时内直接本地秒开（不请求网络）；超过 24 小时静默检查一次主脚本更新（5s 短超时，失败后 1 小时内冷却不再请求），零触碰设置模块
+// 2) App 内运行或本地脚本缺失时拉取线上最新脚本（12s 超时），App 态并行同步主脚本与设置模块，校验通过后备份旧版(.bak)再更新；设置模块失败不阻塞主脚本运行
 // 3) 新版启动异常时自动回滚至 .bak 并重试一次
 //
 // 参数说明（长按小组件 -> 编辑小组件 -> Parameter）：
@@ -11,6 +11,7 @@
 const GITEE_REPO = "https://gitee.com/cestlavie_lkr/scriptable_weather_widget_public";
 const DEFAULT_BRANCH = "main";
 const TARGET_SCRIPT_FILENAME = "WeatherWidgetQWeather.js";
+const SETTINGS_SCRIPT_FILENAME = "WeatherWidgetSettings.js";
 const LAUNCHER_STATE_FILENAME = "weather-widget-launcher-state.json";
 const BACKUP_SUFFIX = ".bak";
 const MIN_SCRIPT_LENGTH = 200;
@@ -26,15 +27,20 @@ const parsed = parseLauncherParam(rawParam);
 const branch = parsed.branch;
 const forwardedParam = parsed.forwardedParam;
 const RAW_URL = `${GITEE_REPO}/raw/${encodeURIComponent(branch)}/${TARGET_SCRIPT_FILENAME}`;
+const SETTINGS_RAW_URL = `${GITEE_REPO}/raw/${encodeURIComponent(branch)}/${SETTINGS_SCRIPT_FILENAME}`;
 
 const fm = FileManager.local();
 const scriptPath = fm.joinPath(fm.documentsDirectory(), TARGET_SCRIPT_FILENAME);
 const backupPath = scriptPath + BACKUP_SUFFIX;
+const settingsPath = fm.joinPath(fm.documentsDirectory(), SETTINGS_SCRIPT_FILENAME);
+const settingsBakPath = settingsPath + BACKUP_SUFFIX;
 const statePath = fm.joinPath(fm.documentsDirectory(), LAUNCHER_STATE_FILENAME);
 const runsInWidget = typeof config !== "undefined" && Boolean(config.runsInWidget);
 
 let updated = false;
 let updateError = null;
+let settingsUpdated = false;
+let settingsUpdateError = null;
 let rolledBack = false;
 
 const hasLocalScript = fm.fileExists(scriptPath);
@@ -42,12 +48,34 @@ const launcherState = readLauncherState(fm, statePath);
 const nowMs = Date.now();
 const shouldSkipRemoteFetch = runsInWidget && hasLocalScript && !shouldFetchRemoteInWidget(launcherState, branch, nowMs);
 
-if (!shouldSkipRemoteFetch) {
+if (!runsInWidget) {
+  const [coreResult, settingsResult] = await Promise.allSettled([
+    fetchAndValidateScript(RAW_URL, REQUEST_TIMEOUT_SEC),
+    fetchAndValidateScript(SETTINGS_RAW_URL, REQUEST_TIMEOUT_SEC),
+  ]);
+
+  if (coreResult.status === "fulfilled") {
+    updated = backupAndWriteScript(fm, scriptPath, backupPath, coreResult.value);
+    launcherState.activeBranch = branch;
+    launcherState.lastSuccessAtByBranch[branch] = Date.now();
+    delete launcherState.lastFailureAtByBranch[branch];
+  } else {
+    updateError = coreResult.reason;
+    launcherState.lastFailureAtByBranch[branch] = Date.now();
+  }
+
+  if (settingsResult.status === "fulfilled") {
+    settingsUpdated = backupAndWriteScript(fm, settingsPath, settingsBakPath, settingsResult.value);
+    launcherState.settingsActiveBranch = branch;
+  } else {
+    settingsUpdateError = settingsResult.reason;
+  }
+
+  writeLauncherState(fm, statePath, launcherState);
+} else if (!shouldSkipRemoteFetch) {
   try {
-    const req = new Request(RAW_URL);
-    req.timeoutInterval = (runsInWidget && hasLocalScript) ? WIDGET_REQUEST_TIMEOUT_SEC : REQUEST_TIMEOUT_SEC;
-    const remoteCode = await req.loadString();
-    validateRemoteScript(remoteCode, req.response);
+    const timeoutSec = hasLocalScript ? WIDGET_REQUEST_TIMEOUT_SEC : REQUEST_TIMEOUT_SEC;
+    const remoteCode = await fetchAndValidateScript(RAW_URL, timeoutSec);
     updated = backupAndWriteScript(fm, scriptPath, backupPath, remoteCode);
     launcherState.activeBranch = branch;
     launcherState.lastSuccessAtByBranch[branch] = Date.now();
@@ -70,6 +98,11 @@ try {
   if (updated && fm.fileExists(backupPath)) {
     const backupCode = fm.readString(backupPath);
     fm.writeString(scriptPath, backupCode);
+    if (!runsInWidget && settingsUpdated && fm.fileExists(settingsBakPath)) {
+      const settingsBackupCode = fm.readString(settingsBakPath);
+      fm.writeString(settingsPath, settingsBackupCode);
+      launcherState.settingsActiveBranch = "";
+    }
     rolledBack = true;
     delete launcherState.lastSuccessAtByBranch[branch];
     launcherState.lastFailureAtByBranch[branch] = Date.now();
@@ -90,6 +123,17 @@ if (!runsInWidget && updateError) {
   console.log("已回滚并运行上一可用版本脚本");
 } else if (!runsInWidget && updated) {
   console.log("已更新并运行最新脚本");
+}
+if (!runsInWidget && settingsUpdateError) {
+  console.log(`设置模块更新失败，主脚本将继续使用本地缓存或自愈加载：${String(settingsUpdateError)}`);
+}
+
+async function fetchAndValidateScript(url, timeoutSec) {
+  const req = new Request(url);
+  req.timeoutInterval = timeoutSec;
+  const remoteCode = await req.loadString();
+  validateRemoteScript(remoteCode, req.response);
+  return remoteCode;
 }
 
 function validateRemoteScript(code, response) {
@@ -134,8 +178,9 @@ async function executeScriptFile(targetPath) {
   const code = fm.readString(targetPath);
   // 将密钥参数透传给主脚本（主脚本按 args.widgetParameter 读取）
   args.widgetParameter = forwardedParam;
-  // 向主脚本注入当前拉取分支，用于分支级调试开关。
+  // 向主脚本注入当前拉取分支与仓库地址，用于分支级调试与设置模块同源兜底。
   globalThis.__WEATHER_LAUNCH_BRANCH__ = branch;
+  globalThis.__WEATHER_LAUNCH_REPO__ = GITEE_REPO;
   // 先清理旧的 Promise 句柄，再等待主脚本异步 main() 完成，避免脚本提前退出。
   globalThis.__WEATHER_MAIN_PROMISE__ = null;
   const wrapped = `(async () => {\n${code}\n})();`;
@@ -240,7 +285,12 @@ function sanitizeBranchName(branch) {
 }
 
 function readLauncherState(fileManager, targetStatePath) {
-  const empty = { activeBranch: "", lastSuccessAtByBranch: {}, lastFailureAtByBranch: {} };
+  const empty = {
+    activeBranch: "",
+    settingsActiveBranch: "",
+    lastSuccessAtByBranch: {},
+    lastFailureAtByBranch: {},
+  };
   try {
     if (!fileManager.fileExists(targetStatePath)) return empty;
     const raw = fileManager.readString(targetStatePath);
@@ -249,6 +299,7 @@ function readLauncherState(fileManager, targetStatePath) {
     if (!parsed || typeof parsed !== "object") return empty;
     return {
       activeBranch: typeof parsed.activeBranch === "string" ? parsed.activeBranch : "",
+      settingsActiveBranch: typeof parsed.settingsActiveBranch === "string" ? parsed.settingsActiveBranch : "",
       lastSuccessAtByBranch:
         parsed.lastSuccessAtByBranch && typeof parsed.lastSuccessAtByBranch === "object"
           ? { ...parsed.lastSuccessAtByBranch }
