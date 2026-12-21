@@ -1,19 +1,26 @@
-// QWeather 启动器：
-// 1) 拉取线上最新脚本到本地
-// 2) 本地存在脚本则执行（用于作为小组件入口脚本）
+// QWeather 启动器（极简防变砖版 + 24h 节流自动更新）：
+// 1) 桌面小组件刷新且本地脚本已存在时：24 小时内直接本地秒开（不请求网络）；超过 24 小时静默检查一次更新（5s 短超时，失败后 1 小时内冷却不再请求）
+// 2) App 内运行或本地脚本缺失时始终拉取线上最新脚本（12s 超时），校验通过后备份旧版(.bak)再更新
+// 3) 新版启动异常时自动回滚至 .bak 并重试一次
+//
+// 参数说明（长按小组件 -> 编辑小组件 -> Parameter）：
+// - 普通用户：留空即可！打开 Scriptable 点击运行本启动器，在图形化菜单中配置和风凭据。
+// - 测试分支：填 dev（或 branch=dev）
+// - 老用户兼容：仍支持 host,key[,token][,true] / branch||payload / 键值模式（优先级高于本地 Keychain）
 
 const GITEE_REPO = "https://gitee.com/cestlavie_lkr/scriptable_weather_widget_public";
 const DEFAULT_BRANCH = "main";
 const TARGET_SCRIPT_FILENAME = "WeatherWidgetQWeather.js";
+const LAUNCHER_STATE_FILENAME = "weather-widget-launcher-state.json";
+const BACKUP_SUFFIX = ".bak";
+const MIN_SCRIPT_LENGTH = 200;
 const REQUEST_TIMEOUT_SEC = 12;
+const WIDGET_REQUEST_TIMEOUT_SEC = 5;
+const WIDGET_UPDATE_TTL_MS = 24 * 60 * 60 * 1000;
+const WIDGET_FAILURE_RETRY_MS = 60 * 60 * 1000;
+const KNOWN_KV_PARAM_RE = /(?:^|[;&,，])\s*(?:branch|b|host|key|token|mac|m|payload|apihost|apikey|apitoken)\s*=/i;
+const KV_COMMA_SPLIT_RE = /[,，](?=\s*(?:branch|b|host|key|token|mac|m|payload|apihost|apikey|apitoken)\s*=)/i;
 
-// 参数规则：
-// 1) 仅分支：main / dev
-// 2) 仅密钥：host,key[,token][,true]（默认分支 DEFAULT_BRANCH）
-// 3) 分支+密钥：branch||host,key[,token][,true]
-// 4) 键值模式（推荐，便于扩展）：
-//    branch=dev;host=xxx;key=xxx;token=xxx
-//    branch=dev&host=xxx&key=xxx&mac=true
 const rawParam = String(args.widgetParameter || "").trim();
 const parsed = parseLauncherParam(rawParam);
 const branch = parsed.branch;
@@ -22,35 +29,109 @@ const RAW_URL = `${GITEE_REPO}/raw/${encodeURIComponent(branch)}/${TARGET_SCRIPT
 
 const fm = FileManager.local();
 const scriptPath = fm.joinPath(fm.documentsDirectory(), TARGET_SCRIPT_FILENAME);
+const backupPath = scriptPath + BACKUP_SUFFIX;
+const statePath = fm.joinPath(fm.documentsDirectory(), LAUNCHER_STATE_FILENAME);
+const runsInWidget = typeof config !== "undefined" && Boolean(config.runsInWidget);
 
 let updated = false;
 let updateError = null;
+let rolledBack = false;
 
-try {
-  const req = new Request(RAW_URL);
-  req.timeoutInterval = REQUEST_TIMEOUT_SEC;
-  const remoteCode = await req.loadString();
+const hasLocalScript = fm.fileExists(scriptPath);
+const launcherState = readLauncherState(fm, statePath);
+const nowMs = Date.now();
+const shouldSkipRemoteFetch = runsInWidget && hasLocalScript && !shouldFetchRemoteInWidget(launcherState, branch, nowMs);
 
-  if (!remoteCode || remoteCode.trim().length < 200) {
-    throw new Error("远端脚本内容异常");
+if (!shouldSkipRemoteFetch) {
+  try {
+    const req = new Request(RAW_URL);
+    req.timeoutInterval = (runsInWidget && hasLocalScript) ? WIDGET_REQUEST_TIMEOUT_SEC : REQUEST_TIMEOUT_SEC;
+    const remoteCode = await req.loadString();
+    validateRemoteScript(remoteCode, req.response);
+    updated = backupAndWriteScript(fm, scriptPath, backupPath, remoteCode);
+    launcherState.activeBranch = branch;
+    launcherState.lastSuccessAtByBranch[branch] = Date.now();
+    delete launcherState.lastFailureAtByBranch[branch];
+    writeLauncherState(fm, statePath, launcherState);
+  } catch (e) {
+    updateError = e;
+    launcherState.lastFailureAtByBranch[branch] = Date.now();
+    writeLauncherState(fm, statePath, launcherState);
   }
-
-  const localCode = fm.fileExists(scriptPath) ? fm.readString(scriptPath) : "";
-  if (localCode !== remoteCode) {
-    fm.writeString(scriptPath, remoteCode);
-    updated = true;
-  }
-} catch (e) {
-  updateError = e;
 }
 
 if (!fm.fileExists(scriptPath)) {
   throw new Error(`本地脚本不存在且拉取失败：${String(updateError)}`);
 }
 
-// 读取并执行本地脚本
-const code = fm.readString(scriptPath);
-await (async function runDownloadedScript() {
+try {
+  await executeScriptFile(scriptPath);
+} catch (execErr) {
+  if (updated && fm.fileExists(backupPath)) {
+    const backupCode = fm.readString(backupPath);
+    fm.writeString(scriptPath, backupCode);
+    rolledBack = true;
+    delete launcherState.lastSuccessAtByBranch[branch];
+    launcherState.lastFailureAtByBranch[branch] = Date.now();
+    launcherState.activeBranch = "";
+    writeLauncherState(fm, statePath, launcherState);
+    if (!runsInWidget) {
+      console.log(`新版本脚本运行异常，已自动回滚至上一可用版本：${String(execErr)}`);
+    }
+    await executeScriptFile(scriptPath);
+  } else {
+    throw execErr;
+  }
+}
+
+if (!runsInWidget && updateError) {
+  console.log(`更新失败，已使用本地缓存脚本运行：${String(updateError)}`);
+} else if (!runsInWidget && rolledBack) {
+  console.log("已回滚并运行上一可用版本脚本");
+} else if (!runsInWidget && updated) {
+  console.log("已更新并运行最新脚本");
+}
+
+function validateRemoteScript(code, response) {
+  if (response && typeof response.statusCode === "number" && response.statusCode !== 200) {
+    throw new Error(`远端拉取失败（HTTP ${response.statusCode}）`);
+  }
+  if (response && response.headers && typeof response.headers === "object") {
+    for (const [k, v] of Object.entries(response.headers)) {
+      if (String(k).toLowerCase() === "content-type" && /text\/html/i.test(String(v || ""))) {
+        throw new Error("远端返回了 HTML 页面而非脚本");
+      }
+    }
+  }
+  const trimmed = String(code || "").trim();
+  if (!trimmed || trimmed.length < MIN_SCRIPT_LENGTH) {
+    throw new Error("远端脚本内容异常或过短");
+  }
+  if (trimmed.startsWith("<")) {
+    throw new Error("远端返回内容疑似 HTML/XML，拒绝覆盖");
+  }
+  try {
+    new Function(code);
+  } catch (syntaxErr) {
+    throw new Error(`远端脚本语法预检失败：${String(syntaxErr && syntaxErr.message ? syntaxErr.message : syntaxErr)}`);
+  }
+}
+
+function backupAndWriteScript(fileManager, targetPath, bakPath, remoteCode) {
+  const hasLocal = fileManager.fileExists(targetPath);
+  const localCode = hasLocal ? fileManager.readString(targetPath) : "";
+  if (hasLocal && localCode === remoteCode) {
+    return false;
+  }
+  if (hasLocal && localCode) {
+    fileManager.writeString(bakPath, localCode);
+  }
+  fileManager.writeString(targetPath, remoteCode);
+  return true;
+}
+
+async function executeScriptFile(targetPath) {
+  const code = fm.readString(targetPath);
   // 将密钥参数透传给主脚本（主脚本按 args.widgetParameter 读取）
   args.widgetParameter = forwardedParam;
   // 向主脚本注入当前拉取分支，用于分支级调试开关。
@@ -62,16 +143,7 @@ await (async function runDownloadedScript() {
   if (globalThis.__WEATHER_MAIN_PROMISE__ && typeof globalThis.__WEATHER_MAIN_PROMISE__.then === "function") {
     await globalThis.__WEATHER_MAIN_PROMISE__;
   }
-})();
-
-if (!config.runsInWidget && updateError) {
-  console.log(`更新失败，已使用本地缓存脚本运行：${String(updateError)}`);
-} else if (!config.runsInWidget && updated) {
-  console.log("已更新并运行最新脚本");
 }
-
-const KNOWN_KV_PARAM_RE = /(?:^|[;&,，])\s*(?:branch|b|host|key|token|mac|m|payload|apihost|apikey|apitoken)\s*=/i;
-const KV_COMMA_SPLIT_RE = /[,，](?=\s*(?:branch|b|host|key|token|mac|m|payload|apihost|apikey|apitoken)\s*=)/i;
 
 function parseLauncherParam(text) {
   if (!text) {
@@ -94,8 +166,12 @@ function parseLauncherParam(text) {
     return { branch, forwardedParam };
   }
 
-  // 单值分支
-  if (/^[A-Za-z0-9._/-]+$/.test(text) && !text.includes(",")) {
+  // 单值分支（排除明显是和风 API 域名的输入，交由主脚本提示缺少 Key）
+  if (
+    /^[A-Za-z0-9._/-]+$/.test(text) &&
+    !text.includes(",") &&
+    !/\.qweather(?:api)?\.com(?:\/|$)/i.test(text)
+  ) {
     return { branch: sanitizeBranchName(text), forwardedParam: "" };
   }
 
@@ -161,4 +237,52 @@ function sanitizeBranchName(branch) {
   const b = String(branch || "").trim();
   if (!b) return DEFAULT_BRANCH;
   return /^[A-Za-z0-9._/-]+$/.test(b) ? b : DEFAULT_BRANCH;
+}
+
+function readLauncherState(fileManager, targetStatePath) {
+  const empty = { activeBranch: "", lastSuccessAtByBranch: {}, lastFailureAtByBranch: {} };
+  try {
+    if (!fileManager.fileExists(targetStatePath)) return empty;
+    const raw = fileManager.readString(targetStatePath);
+    if (!raw) return empty;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return empty;
+    return {
+      activeBranch: typeof parsed.activeBranch === "string" ? parsed.activeBranch : "",
+      lastSuccessAtByBranch:
+        parsed.lastSuccessAtByBranch && typeof parsed.lastSuccessAtByBranch === "object"
+          ? { ...parsed.lastSuccessAtByBranch }
+          : {},
+      lastFailureAtByBranch:
+        parsed.lastFailureAtByBranch && typeof parsed.lastFailureAtByBranch === "object"
+          ? { ...parsed.lastFailureAtByBranch }
+          : {},
+    };
+  } catch (_) {
+    return empty;
+  }
+}
+
+function writeLauncherState(fileManager, targetStatePath, state) {
+  try {
+    fileManager.writeString(targetStatePath, JSON.stringify(state));
+  } catch (_) {}
+}
+
+function shouldFetchRemoteInWidget(state, branchName, nowMs) {
+  if (!state || typeof state !== "object") {
+    return true;
+  }
+  const lastFailureAt = Number(state.lastFailureAtByBranch && state.lastFailureAtByBranch[branchName]) || 0;
+  if (lastFailureAt > 0 && nowMs >= lastFailureAt && (nowMs - lastFailureAt) < WIDGET_FAILURE_RETRY_MS) {
+    return false;
+  }
+  if (state.activeBranch !== branchName) {
+    return true;
+  }
+  const lastSuccessAt = Number(state.lastSuccessAtByBranch && state.lastSuccessAtByBranch[branchName]) || 0;
+  if (lastSuccessAt > 0 && nowMs >= lastSuccessAt && (nowMs - lastSuccessAt) < WIDGET_UPDATE_TTL_MS) {
+    return false;
+  }
+  return true;
 }
