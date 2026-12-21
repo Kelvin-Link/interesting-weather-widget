@@ -928,7 +928,8 @@ function withTimeout(promise, ms, label = "operation") {
                 finish(reject, new Error(`${label} timed out after ${ms}ms`));
             }, ms);
         } else if (typeof Timer !== "undefined" && typeof Timer.schedule === "function") {
-            scriptTimer = Timer.schedule(Math.max(0.05, ms / 1000), false, () => {
+            const intervalMs = Math.max(1, Math.round(Number(ms) || 0));
+            scriptTimer = Timer.schedule(intervalMs, false, () => {
                 finish(reject, new Error(`${label} timed out after ${ms}ms`));
             });
         }
