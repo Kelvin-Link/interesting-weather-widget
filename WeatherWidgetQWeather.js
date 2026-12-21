@@ -1,6 +1,7 @@
 const QWEATHER_TOKEN = "";
 const QWEATHER_KEY = "";
 const QWEATHER_API_HOST = "";
+const QWEATHER_GUIDE_URL = "https://ecnrbvyercf4.feishu.cn/wiki/QslZwUUe9iYkqDkHnrJcPuJBnud";
 const QWEATHER_CONSOLE_URL = "https://console.qweather.com";
 const QWEATHER_DOCS_URL = "https://dev.qweather.com/docs/start/";
 const CREDENTIALS_KEYCHAIN_KEY = "weather_widget_qweather_credentials_v1";
@@ -4542,6 +4543,7 @@ function createSettingsModuleDeps() {
         THEME_PRESETS,
         TUNE,
         SAMPLE_DATA,
+        QWEATHER_GUIDE_URL,
         QWEATHER_CONSOLE_URL,
         QWEATHER_DOCS_URL,
         makeColor,
@@ -5087,6 +5089,7 @@ function shouldAutoRunScript({ isNodeProcess, hasScript, hasModule, moduleFilena
 }
 
 const EXPORTED_API = {
+    QWEATHER_GUIDE_URL,
     QWEATHER_CONSOLE_URL,
     QWEATHER_DOCS_URL,
     CREDENTIALS_KEYCHAIN_KEY,
