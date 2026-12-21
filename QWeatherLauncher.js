@@ -10,6 +10,7 @@
 
 const GITEE_REPO = "https://gitee.com/cestlavie_lkr/scriptable_weather_widget_public";
 const DEFAULT_BRANCH = "main";
+const PRODUCTION_BRANCH = "main";
 const TARGET_SCRIPT_FILENAME = "WeatherWidgetQWeather.js";
 const SETTINGS_SCRIPT_FILENAME = "WeatherWidgetSettings.js";
 const LAUNCHER_STATE_FILENAME = "weather-widget-launcher-state.json";
@@ -287,10 +288,10 @@ function sanitizeBranchName(branch) {
   return /^[A-Za-z0-9._/-]+$/.test(b) ? b : DEFAULT_BRANCH;
 }
 
-function resolveBranchLocalFilename(baseFilename, branchName, defaultBranch = DEFAULT_BRANCH) {
+function resolveBranchLocalFilename(baseFilename, branchName, canonicalBranch = PRODUCTION_BRANCH) {
   const b = String(branchName || "").trim();
-  if (!b || b === defaultBranch) return baseFilename;
-  const safeBranch = b.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+|_+$/g, "") || "branch";
+  if (!b || b === canonicalBranch) return baseFilename;
+  const safeBranch = b.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/\.{2,}/g, "_").replace(/^[._]+|[._]+$/g, "") || "branch";
   return baseFilename.replace(/\.js$/i, `.${safeBranch}.js`);
 }
 

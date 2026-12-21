@@ -4646,7 +4646,6 @@ async function presentWidgetPreview(widget, family) {
 
 // ===== 设置模块按需加载器（桌面小组件模式零触碰） =====
 const SETTINGS_MODULE_FILENAME = "WeatherWidgetSettings.js";
-const SETTINGS_MODULE_BACKUP_FILENAME = "WeatherWidgetSettings.js.bak";
 const SETTINGS_MODULE_API_VERSION = 1;
 const SETTINGS_GITEE_REPO = "https://gitee.com/cestlavie_lkr/scriptable_weather_widget_public";
 const SETTINGS_MIN_SCRIPT_LENGTH = 200;
@@ -4670,7 +4669,7 @@ function getLocalSettingsModuleFilename() {
     }
     const branch = getRuntimeBranchName();
     if (branch && branch !== "main") {
-        const safeBranch = branch.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+|_+$/g, "") || "branch";
+        const safeBranch = branch.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/\.{2,}/g, "_").replace(/^[._]+|[._]+$/g, "") || "branch";
         return SETTINGS_MODULE_FILENAME.replace(/\.js$/i, `.${safeBranch}.js`);
     }
     return SETTINGS_MODULE_FILENAME;
