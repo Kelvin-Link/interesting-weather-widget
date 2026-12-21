@@ -1,9 +1,8 @@
 const QWEATHER_TOKEN = "";
 const QWEATHER_KEY = "";
 const QWEATHER_API_HOST = "";
-const QWEATHER_SIGNUP_URL = "https://dev.qweather.com/docs/start/";
 const QWEATHER_CONSOLE_URL = "https://console.qweather.com";
-const QWEATHER_DOCS_URL = QWEATHER_SIGNUP_URL;
+const QWEATHER_DOCS_URL = "https://dev.qweather.com/docs/start/";
 const CREDENTIALS_KEYCHAIN_KEY = "weather_widget_qweather_credentials_v1";
 const WIDGET_PADDING = { top: 30, left: 0, bottom: 16, right: 0 };
 const TARGET_OUTER_SIDE_MARGIN = 18; // 从 widget 外边缘到长条的总边距（pt）
@@ -742,11 +741,11 @@ const CONFIG = {
 let RUNTIME_KV_PARAMS = {};
 
 function getRuntimeBranchName() {
-    return String(globalThis.__WEATHER_LAUNCH_BRANCH__ || "").trim().toLowerCase();
+    return String(globalThis.__WEATHER_LAUNCH_BRANCH__ || "").trim();
 }
 
 function isDevBranch() {
-    return getRuntimeBranchName() === "dev";
+    return getRuntimeBranchName().toLowerCase() === "dev";
 }
 
 function getRuntimeDeviceLine() {
@@ -830,7 +829,7 @@ function looksLikeApiHost(value) {
     return /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(normalized);
 }
 
-// ===== Keychain 凭据持久化、脱敏、剪贴板识别与连通性探测 =====
+// ===== Keychain 凭据持久化、脱敏与连通性探测 =====
 function getDefaultKeychainStore(store) {
     if (store && typeof store === "object") return store;
     if (typeof Keychain !== "undefined" && Keychain) return Keychain;
@@ -935,16 +934,18 @@ function clearStoredCredentials(store) {
     }
 }
 
+const CREDENTIAL_FULL_MASK = "****************";
+
+function maskCredentialValue(value) {
+    return String(value || "").trim() ? CREDENTIAL_FULL_MASK : "";
+}
+
 function maskHostForDisplay(host) {
-    const norm = normalizeApiHost(String(host || ""));
-    if (!norm) return "";
-    return "****************";
+    return maskCredentialValue(normalizeApiHost(String(host || "")));
 }
 
 function maskSecretForDisplay(secret) {
-    const s = String(secret || "").trim();
-    if (!s) return "";
-    return "****************";
+    return maskCredentialValue(secret);
 }
 
 function buildCredentialState({ configObj = CONFIG, authStatus, authErrorMessage = "", rawParam, store } = {}) {
@@ -1131,120 +1132,6 @@ function extractParamCredentials(rawParam) {
         token,
         hasAnyParamCredential: Boolean(host || key || token),
         kvParams,
-    };
-}
-
-function parseCredentialsFromClipboardText(rawText) {
-    const text = String(rawText || "").trim();
-    const empty = {
-        found: false,
-        apiHost: "",
-        apiKey: "",
-        jwtToken: "",
-        authType: "key",
-        isLegacyHost: false,
-    };
-    if (!text) return empty;
-
-    let apiHost = "";
-    let apiKey = "";
-    let jwtToken = "";
-
-    // 1. JSON 对象优先
-    if (text.startsWith("{") && text.endsWith("}")) {
-        try {
-            const parsed = JSON.parse(text);
-            if (parsed && typeof parsed === "object") {
-                apiHost = normalizeApiHost(String(parsed.apiHost || parsed.host || ""));
-                apiKey = String(parsed.apiKey || parsed.key || "").trim();
-                jwtToken = String(parsed.jwtToken || parsed.token || parsed.apiToken || "").trim();
-            }
-        } catch (_) {}
-    }
-
-    // 2. 单行结构化格式：host,key / host|key / host;key / KV
-    const isSingleLine = !/[\r\n]/.test(text);
-    if (!apiHost && !apiKey && !jwtToken && isSingleLine) {
-        if (looksLikeRuntimeKv(text) || text.includes("|") || text.includes(",") || text.includes("，") || text.includes(";")) {
-            const normalizedSep = looksLikeRuntimeKv(text) ? text : text.replace(/;/g, "|");
-            const extracted = extractParamCredentials(normalizedSep);
-            if (extracted.host || extracted.key || extracted.token) {
-                apiHost = extracted.host;
-                apiKey = extracted.key;
-                jwtToken = extracted.token;
-            }
-        } else if (looksLikeJwtToken(text)) {
-            jwtToken = text;
-        } else if (looksLikeApiHost(text)) {
-            apiHost = normalizeApiHost(text);
-        } else if (/^[a-f0-9]{32}$/i.test(text) || (/^[A-Za-z0-9]{32}$/.test(text) && /[A-Za-z]/.test(text) && /\d/.test(text))) {
-            apiKey = text;
-        }
-    }
-
-    // 3. 大段网页/控制台杂乱文本正则提取
-    if (!jwtToken) {
-        const jwtMatch = text.match(/\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\b/);
-        if (jwtMatch) {
-            jwtToken = jwtMatch[0];
-        }
-    }
-
-    const httpPrefixRe = "https?:" + "\\/\\/";
-    if (!apiHost) {
-        const qweatherUrlRe = new RegExp(httpPrefixRe + "([a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.qweather(?:api)?\\.com)(?:\\/[^\\s\"'<>]*)?", "i");
-        const qweatherUrlMatch = text.match(qweatherUrlRe);
-        if (qweatherUrlMatch) {
-            apiHost = normalizeApiHost(qweatherUrlMatch[1]);
-        } else {
-            const qweatherHostMatch = text.match(/\b([a-z0-9-]+(?:\.[a-z0-9-]+)*\.qweatherapi\.com|(?:dev)?api\.qweather\.com)\b/i);
-            if (qweatherHostMatch) {
-                apiHost = normalizeApiHost(qweatherHostMatch[1]);
-            } else {
-                const labeledHostRe = new RegExp("(?:API\\s*Host|Host|域名)\\s*[:：=]\\s*(" + httpPrefixRe + "[^\\s,;\"'<>]+|[a-z0-9.-]+\\.[a-z]{2,}(?:\\/[^\\s,;\"'<>]*)?)", "i");
-                const labeledHostMatch = text.match(labeledHostRe);
-                if (labeledHostMatch && looksLikeApiHost(labeledHostMatch[1])) {
-                    apiHost = normalizeApiHost(labeledHostMatch[1]);
-                }
-            }
-        }
-    }
-
-    if (!apiKey) {
-        const stripUrlRe = new RegExp(httpPrefixRe + "[^\\s\"'<>]+", "gi");
-        const stripped = text
-            .replace(/\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\b/g, " ")
-            .replace(stripUrlRe, " ");
-        const labeledKeyMatch = stripped.match(/(?:API\s*Key|Key|密钥|凭据)\s*[:：=]\s*([A-Za-z0-9]{32})\b/i);
-        if (labeledKeyMatch) {
-            apiKey = labeledKeyMatch[1];
-        } else {
-            const hex32Match = stripped.match(/\b([a-f0-9]{32})\b/i);
-            if (hex32Match) {
-                apiKey = hex32Match[1];
-            } else {
-                const alnumMatches = stripped.match(/\b[A-Za-z0-9]{32}\b/g) || [];
-                const candidate = alnumMatches.find(tokenCandidate => /[A-Za-z]/.test(tokenCandidate) && /\d/.test(tokenCandidate));
-                if (candidate) {
-                    apiKey = candidate;
-                }
-            }
-        }
-    }
-
-    if (apiKey && looksLikeJwtToken(apiKey)) {
-        if (!jwtToken) jwtToken = apiKey;
-        apiKey = "";
-    }
-
-    const authType = (!apiKey && Boolean(jwtToken)) ? "token" : "key";
-    return {
-        found: Boolean(apiHost || apiKey || jwtToken),
-        apiHost,
-        apiKey,
-        jwtToken,
-        authType,
-        isLegacyHost: isLegacyPublicHost(apiHost),
     };
 }
 
@@ -1516,25 +1403,8 @@ async function persistAndApplyCredentials({
     };
 }
 
-// 统一读取运行时键值参数（仅当使用 key=value 传参时有值）。
-function getRuntimeParam(key, fallback = "") {
-    const k = String(key || "").trim().toLowerCase();
-    if (!k) return fallback;
-    if (!Object.prototype.hasOwnProperty.call(RUNTIME_KV_PARAMS, k)) return fallback;
-    const v = RUNTIME_KV_PARAMS[k];
-    return v == null ? fallback : String(v);
-}
-
-function getRuntimeState() {
-    return {
-        kvParams: { ...RUNTIME_KV_PARAMS },
-        isDarkMode: IS_DARK_MODE,
-        platform: detectDevicePlatform(),
-    };
-}
-
-const KNOWN_RUNTIME_KV_RE = /(?:^|[;&,，])\s*(?:branch|b|host|key|token|mac|m|payload|apihost|apikey|apitoken|padding|pad)\s*=/i;
-const RUNTIME_KV_COMMA_SPLIT_RE = /[,，](?=\s*(?:branch|b|host|key|token|mac|m|payload|apihost|apikey|apitoken|padding|pad)\s*=)/i;
+const KNOWN_RUNTIME_KV_RE = /(?:^|[;&,，])\s*(?:branch|b|host|key|token|mac|m|payload|apihost|apikey|apitoken|jwttoken|padding|pad)\s*=/i;
+const RUNTIME_KV_COMMA_SPLIT_RE = /[,，](?=\s*(?:branch|b|host|key|token|mac|m|payload|apihost|apikey|apitoken|jwttoken|padding|pad)\s*=)/i;
 
 function looksLikeRuntimeKv(rawParam) {
     return KNOWN_RUNTIME_KV_RE.test(String(rawParam || ""));
@@ -1677,17 +1547,6 @@ async function presentCredentialSetup(error, options = {}) {
     return hintWidget;
 }
 
-// [已废弃] 保留向后兼容导出，主流程不再弹阻塞 Alert。
-async function confirmOpenSignup(message) {
-    if (typeof Alert === "undefined") return false;
-    const alert = new Alert();
-    alert.title = "未配置和风天气凭据";
-    alert.message = String(message || "请先配置和风天气凭据");
-    alert.addAction("去查看文档");
-    alert.addCancelAction("取消");
-    const idx = await alert.presentAlert();
-    return idx === 0;
-}
 
 // ===== v5 细腻哑光纸纹背景引擎（多主题自适应） =====
 function getPaperGrainConfig(isDarkOrTheme) {
@@ -3800,7 +3659,7 @@ function getCurrentLocationWithTimeout(timeoutSeconds = LOCATION_TIMEOUT_SECONDS
         };
 
         if (typeof Timer !== "undefined" && typeof Timer.schedule === "function") {
-            scriptTimer = Timer.schedule(timeoutSeconds, false, onTimeout);
+            scriptTimer = Timer.schedule(Math.max(1, Math.round((Number(timeoutSeconds) || 0) * 1000)), false, onTimeout);
         } else if (typeof setTimeout === "function") {
             fallbackTimer = setTimeout(onTimeout, Math.round(timeoutSeconds * 1000));
         }
@@ -4667,6 +4526,7 @@ function getLocalSettingsModuleFilename() {
     ) {
         return injected;
     }
+    // 分支文件名 sanitize：与 QWeatherLauncher.js 的 resolveBranchLocalFilename 保持双侧同步。
     const branch = getRuntimeBranchName();
     if (branch && branch !== "main") {
         const safeBranch = branch.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/\.{2,}/g, "_").replace(/^[._]+|[._]+$/g, "") || "branch";
@@ -4729,6 +4589,7 @@ function isCompatibleSettingsModule(rawMod) {
     );
 }
 
+// 远端设置模块校验：与 QWeatherLauncher.js 的 validateRemoteScript 保持双侧同步。
 function validateRemoteSettingsCode(code, response) {
     if (response && typeof response.statusCode === "number" && response.statusCode !== 200) {
         throw new Error(`设置模块远端拉取失败（HTTP ${response.statusCode}）`);
@@ -4872,12 +4733,18 @@ function resolveSettingsRemoteUrl() {
     return `${repo}/raw/${encodeURIComponent(branch)}/${SETTINGS_MODULE_FILENAME}`;
 }
 
+function appendCacheBuster(url) {
+    const sep = String(url || "").includes("?") ? "&" : "?";
+    return `${url}${sep}_t=${Date.now()}`;
+}
+
 async function downloadSettingsModuleFallback() {
     if (typeof Request === "undefined") {
         throw new Error("当前环境不支持网络下载设置模块");
     }
     const url = resolveSettingsRemoteUrl();
-    const req = new Request(url);
+    const req = new Request(appendCacheBuster(url));
+    req.headers = { "Cache-Control": "no-cache" };
     req.timeoutInterval = SETTINGS_REMOTE_TIMEOUT_SEC;
     const remoteCode = await req.loadString();
     const validatedMod = validateRemoteSettingsCode(remoteCode, req.response);
@@ -5001,29 +4868,9 @@ function getSettingsApiSync() {
     return syncRes.rawMod.createSettingsModule(createSettingsModuleDeps());
 }
 
-// 9 个搬迁设置 API 的惰性代理（桌面模式零触碰，Node 单测零回归）
-function makeColorSwatchImage(...callArgs) {
-    return getSettingsApiSync().makeColorSwatchImage(...callArgs);
-}
-
+// 搬迁设置 API 的惰性代理（桌面模式零触碰，Node 单测兼容）
 function buildSettingsWebViewHtml(...callArgs) {
     return getSettingsApiSync().buildSettingsWebViewHtml(...callArgs);
-}
-
-function renderTempMaskDataUrl(...callArgs) {
-    return getSettingsApiSync().renderTempMaskDataUrl(...callArgs);
-}
-
-function buildWebViewWeatherSnapshot(...callArgs) {
-    return getSettingsApiSync().buildWebViewWeatherSnapshot(...callArgs);
-}
-
-function serializeStateForHtmlScript(...callArgs) {
-    return getSettingsApiSync().serializeStateForHtmlScript(...callArgs);
-}
-
-function buildWebViewThemePresets(...callArgs) {
-    return getSettingsApiSync().buildWebViewThemePresets(...callArgs);
 }
 
 async function presentSettingsMenuLegacyUITable(opts = {}) {
@@ -5240,7 +5087,6 @@ function shouldAutoRunScript({ isNodeProcess, hasScript, hasModule, moduleFilena
 }
 
 const EXPORTED_API = {
-    QWEATHER_SIGNUP_URL,
     QWEATHER_CONSOLE_URL,
     QWEATHER_DOCS_URL,
     CREDENTIALS_KEYCHAIN_KEY,
@@ -5305,12 +5151,9 @@ const EXPORTED_API = {
     maskSecretForDisplay,
     buildCredentialState,
     resolveEffectiveCredentials,
-    parseCredentialsFromClipboardText,
     translateQWeatherCredentialError,
     probeQWeatherCredentials,
     applyRuntimeSecrets,
-    getRuntimeParam,
-    getRuntimeState,
     getRuntimeBranchName,
     isDevBranch,
     isCredentialConfigError,
@@ -5391,17 +5234,12 @@ const EXPORTED_API = {
     clamp,
     convertTempValue,
     applyTempUnitToWeatherData,
-    makeColorSwatchImage,
     renderWeatherWidget,
     presentWidgetPreview,
     presentSettingsMenu,
     presentSettingsMenuLegacyUITable,
     presentSettingsMenuWebView,
     buildSettingsWebViewHtml,
-    renderTempMaskDataUrl,
-    buildWebViewWeatherSnapshot,
-    serializeStateForHtmlScript,
-    buildWebViewThemePresets,
     SETTINGS_MODULE_API_VERSION,
     SETTINGS_MODULE_FILENAME,
     getLocalSettingsModuleFilename,

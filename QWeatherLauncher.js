@@ -20,8 +20,8 @@ const REQUEST_TIMEOUT_SEC = 12;
 const WIDGET_REQUEST_TIMEOUT_SEC = 5;
 const WIDGET_UPDATE_TTL_MS = 24 * 60 * 60 * 1000;
 const WIDGET_FAILURE_RETRY_MS = 60 * 60 * 1000;
-const KNOWN_KV_PARAM_RE = /(?:^|[;&,，])\s*(?:branch|b|host|key|token|mac|m|payload|apihost|apikey|apitoken)\s*=/i;
-const KV_COMMA_SPLIT_RE = /[,，](?=\s*(?:branch|b|host|key|token|mac|m|payload|apihost|apikey|apitoken)\s*=)/i;
+const KNOWN_KV_PARAM_RE = /(?:^|[;&,，])\s*(?:branch|b|host|key|token|mac|m|payload|apihost|apikey|apitoken|jwttoken)\s*=/i;
+const KV_COMMA_SPLIT_RE = /[,，](?=\s*(?:branch|b|host|key|token|mac|m|payload|apihost|apikey|apitoken|jwttoken)\s*=)/i;
 
 const rawParam = String(args.widgetParameter || "").trim();
 const parsed = parseLauncherParam(rawParam);
@@ -69,7 +69,6 @@ if (!runsInWidget) {
 
   if (settingsResult.status === "fulfilled") {
     settingsUpdated = backupAndWriteScript(fm, settingsPath, settingsBakPath, settingsResult.value);
-    launcherState.settingsActiveBranch = branch;
   } else {
     settingsUpdateError = settingsResult.reason;
   }
@@ -109,7 +108,6 @@ try {
     delete launcherState.lastSuccessAtByBranch[branch];
     launcherState.lastFailureAtByBranch[branch] = Date.now();
     launcherState.activeBranch = "";
-    launcherState.settingsActiveBranch = "";
     writeLauncherState(fm, statePath, launcherState);
     if (!runsInWidget) {
       console.log(`新版本脚本运行异常，已自动回滚至上一可用版本：${String(execErr)}`);
@@ -131,14 +129,21 @@ if (!runsInWidget && settingsUpdateError) {
   console.log(`设置模块更新失败，主脚本将继续使用本地缓存或自愈加载：${String(settingsUpdateError)}`);
 }
 
+function appendCacheBuster(url) {
+  const sep = String(url || "").includes("?") ? "&" : "?";
+  return `${url}${sep}_t=${Date.now()}`;
+}
+
 async function fetchAndValidateScript(url, timeoutSec) {
-  const req = new Request(url);
+  const req = new Request(appendCacheBuster(url));
+  req.headers = { "Cache-Control": "no-cache" };
   req.timeoutInterval = timeoutSec;
   const remoteCode = await req.loadString();
   validateRemoteScript(remoteCode, req.response);
   return remoteCode;
 }
 
+// 远端脚本校验：与 WeatherWidgetQWeather.js 的 validateRemoteSettingsCode 保持双侧同步。
 function validateRemoteScript(code, response) {
   if (response && typeof response.statusCode === "number" && response.statusCode !== 200) {
     throw new Error(`远端拉取失败（HTTP ${response.statusCode}）`);
@@ -256,7 +261,7 @@ function buildForwardedPayloadFromKv(kv) {
   // 其中第三位在无 token 场景下可用于 mac 标记（true/false）。
   const host = (kv.host || kv.apihost || "").trim();
   const key = (kv.key || kv.apikey || "").trim();
-  const token = (kv.token || kv.apitoken || "").trim();
+  const token = (kv.token || kv.apitoken || kv.jwttoken || "").trim();
   const mac = normalizeBoolString(kv.mac || kv.m || "");
 
   if (kv.payload) return String(kv.payload).trim();
@@ -288,6 +293,7 @@ function sanitizeBranchName(branch) {
   return /^[A-Za-z0-9._/-]+$/.test(b) ? b : DEFAULT_BRANCH;
 }
 
+// 分支文件名 sanitize：与 WeatherWidgetQWeather.js 的 getLocalSettingsModuleFilename 保持双侧同步。
 function resolveBranchLocalFilename(baseFilename, branchName, canonicalBranch = PRODUCTION_BRANCH) {
   const b = String(branchName || "").trim();
   if (!b || b === canonicalBranch) return baseFilename;
@@ -298,7 +304,6 @@ function resolveBranchLocalFilename(baseFilename, branchName, canonicalBranch = 
 function readLauncherState(fileManager, targetStatePath) {
   const empty = {
     activeBranch: "",
-    settingsActiveBranch: "",
     lastSuccessAtByBranch: {},
     lastFailureAtByBranch: {},
   };
@@ -310,7 +315,6 @@ function readLauncherState(fileManager, targetStatePath) {
     if (!parsed || typeof parsed !== "object") return empty;
     return {
       activeBranch: typeof parsed.activeBranch === "string" ? parsed.activeBranch : "",
-      settingsActiveBranch: typeof parsed.settingsActiveBranch === "string" ? parsed.settingsActiveBranch : "",
       lastSuccessAtByBranch:
         parsed.lastSuccessAtByBranch && typeof parsed.lastSuccessAtByBranch === "object"
           ? { ...parsed.lastSuccessAtByBranch }
