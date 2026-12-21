@@ -28,11 +28,13 @@ const branch = parsed.branch;
 const forwardedParam = parsed.forwardedParam;
 const RAW_URL = `${GITEE_REPO}/raw/${encodeURIComponent(branch)}/${TARGET_SCRIPT_FILENAME}`;
 const SETTINGS_RAW_URL = `${GITEE_REPO}/raw/${encodeURIComponent(branch)}/${SETTINGS_SCRIPT_FILENAME}`;
+const LOCAL_TARGET_FILENAME = resolveBranchLocalFilename(TARGET_SCRIPT_FILENAME, branch);
+const LOCAL_SETTINGS_FILENAME = resolveBranchLocalFilename(SETTINGS_SCRIPT_FILENAME, branch);
 
 const fm = FileManager.local();
-const scriptPath = fm.joinPath(fm.documentsDirectory(), TARGET_SCRIPT_FILENAME);
+const scriptPath = fm.joinPath(fm.documentsDirectory(), LOCAL_TARGET_FILENAME);
 const backupPath = scriptPath + BACKUP_SUFFIX;
-const settingsPath = fm.joinPath(fm.documentsDirectory(), SETTINGS_SCRIPT_FILENAME);
+const settingsPath = fm.joinPath(fm.documentsDirectory(), LOCAL_SETTINGS_FILENAME);
 const settingsBakPath = settingsPath + BACKUP_SUFFIX;
 const statePath = fm.joinPath(fm.documentsDirectory(), LAUNCHER_STATE_FILENAME);
 const runsInWidget = typeof config !== "undefined" && Boolean(config.runsInWidget);
@@ -101,12 +103,12 @@ try {
     if (!runsInWidget && settingsUpdated && fm.fileExists(settingsBakPath)) {
       const settingsBackupCode = fm.readString(settingsBakPath);
       fm.writeString(settingsPath, settingsBackupCode);
-      launcherState.settingsActiveBranch = "";
     }
     rolledBack = true;
     delete launcherState.lastSuccessAtByBranch[branch];
     launcherState.lastFailureAtByBranch[branch] = Date.now();
     launcherState.activeBranch = "";
+    launcherState.settingsActiveBranch = "";
     writeLauncherState(fm, statePath, launcherState);
     if (!runsInWidget) {
       console.log(`新版本脚本运行异常，已自动回滚至上一可用版本：${String(execErr)}`);
@@ -178,9 +180,10 @@ async function executeScriptFile(targetPath) {
   const code = fm.readString(targetPath);
   // 将密钥参数透传给主脚本（主脚本按 args.widgetParameter 读取）
   args.widgetParameter = forwardedParam;
-  // 向主脚本注入当前拉取分支与仓库地址，用于分支级调试与设置模块同源兜底。
+  // 向主脚本注入当前拉取分支、仓库地址与本地设置模块文件名，用于分支级调试与按分支隔离加载。
   globalThis.__WEATHER_LAUNCH_BRANCH__ = branch;
   globalThis.__WEATHER_LAUNCH_REPO__ = GITEE_REPO;
+  globalThis.__WEATHER_SETTINGS_FILENAME__ = LOCAL_SETTINGS_FILENAME;
   // 先清理旧的 Promise 句柄，再等待主脚本异步 main() 完成，避免脚本提前退出。
   globalThis.__WEATHER_MAIN_PROMISE__ = null;
   const wrapped = `(async () => {\n${code}\n})();`;
@@ -282,6 +285,13 @@ function sanitizeBranchName(branch) {
   const b = String(branch || "").trim();
   if (!b) return DEFAULT_BRANCH;
   return /^[A-Za-z0-9._/-]+$/.test(b) ? b : DEFAULT_BRANCH;
+}
+
+function resolveBranchLocalFilename(baseFilename, branchName, defaultBranch = DEFAULT_BRANCH) {
+  const b = String(branchName || "").trim();
+  if (!b || b === defaultBranch) return baseFilename;
+  const safeBranch = b.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+|_+$/g, "") || "branch";
+  return baseFilename.replace(/\.js$/i, `.${safeBranch}.js`);
 }
 
 function readLauncherState(fileManager, targetStatePath) {

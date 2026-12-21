@@ -4653,6 +4653,28 @@ const SETTINGS_MIN_SCRIPT_LENGTH = 200;
 const SETTINGS_REMOTE_TIMEOUT_SEC = 12;
 
 let SETTINGS_REMOTE_REFRESH_ATTEMPTED = false;
+let LAST_SETTINGS_LOAD_ERROR = null;
+
+function getLocalSettingsModuleFilename() {
+    const injected = typeof globalThis.__WEATHER_SETTINGS_FILENAME__ === "string"
+        ? globalThis.__WEATHER_SETTINGS_FILENAME__.trim()
+        : "";
+    if (
+        injected &&
+        !injected.includes("/") &&
+        !injected.includes("\\") &&
+        !injected.includes("..") &&
+        /\.js$/i.test(injected)
+    ) {
+        return injected;
+    }
+    const branch = getRuntimeBranchName();
+    if (branch && branch !== "main") {
+        const safeBranch = branch.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+|_+$/g, "") || "branch";
+        return SETTINGS_MODULE_FILENAME.replace(/\.js$/i, `.${safeBranch}.js`);
+    }
+    return SETTINGS_MODULE_FILENAME;
+}
 
 function createSettingsModuleDeps() {
     return {
@@ -4749,10 +4771,11 @@ function resolveSettingsModulePaths() {
     try {
         const fm = FileManager.local();
         const dir = fm.documentsDirectory();
+        const localFilename = getLocalSettingsModuleFilename();
         return {
             fm,
-            settingsPath: fm.joinPath(dir, SETTINGS_MODULE_FILENAME),
-            backupPath: fm.joinPath(dir, SETTINGS_MODULE_BACKUP_FILENAME),
+            settingsPath: fm.joinPath(dir, localFilename),
+            backupPath: fm.joinPath(dir, `${localFilename}.bak`),
         };
     } catch (_) {
         return null;
@@ -4814,18 +4837,28 @@ function loadSettingsModuleSync({ allowNodeRequire = true, allowImportModule = t
 
     // Tier 2b: Scriptable importModule 兼容兜底（用户手工导入双文件至 iCloud 目录）
     if (allowImportModule && typeof importModule === "function") {
-        try {
-            const imported = importModule("WeatherWidgetSettings");
-            if (isCompatibleSettingsModule(imported)) {
-                return { status: "ok", rawMod: imported, source: "import_module", error: null };
-            }
+        const localModName = getLocalSettingsModuleFilename().replace(/\.js$/i, "");
+        const candidates = localModName && localModName !== "WeatherWidgetSettings"
+            ? [localModName, "WeatherWidgetSettings"]
+            : ["WeatherWidgetSettings"];
+        let incompatibleErr = null;
+        for (const modName of candidates) {
+            try {
+                const imported = importModule(modName);
+                if (isCompatibleSettingsModule(imported)) {
+                    return { status: "ok", rawMod: imported, source: "import_module", error: null };
+                }
+                incompatibleErr = new Error("importModule 设置模块版本不匹配");
+            } catch (_) {}
+        }
+        if (incompatibleErr) {
             return {
                 status: "incompatible",
                 rawMod: null,
                 source: "import_module",
-                error: new Error("importModule 设置模块版本不匹配"),
+                error: incompatibleErr,
             };
-        } catch (_) {}
+        }
     }
 
     return { status: "missing", rawMod: null, source: "none", error: new Error("未找到本地设置模块") };
@@ -4882,6 +4915,7 @@ function tryRollbackSettingsBackup() {
 }
 
 async function ensureSettingsModule({ allowRemoteFallback = true, forceRetry = false } = {}) {
+    LAST_SETTINGS_LOAD_ERROR = null;
     const syncRes = loadSettingsModuleSync();
     if (syncRes.status === "ok" && syncRes.rawMod) {
         return syncRes.rawMod.createSettingsModule(createSettingsModuleDeps());
@@ -4895,6 +4929,7 @@ async function ensureSettingsModule({ allowRemoteFallback = true, forceRetry = f
         try {
             const downloadedMod = await downloadSettingsModuleFallback();
             if (isCompatibleSettingsModule(downloadedMod)) {
+                LAST_SETTINGS_LOAD_ERROR = null;
                 return downloadedMod.createSettingsModule(createSettingsModuleDeps());
             }
         } catch (err) {
@@ -4905,16 +4940,18 @@ async function ensureSettingsModule({ allowRemoteFallback = true, forceRetry = f
     // Tier 4: 尝试 .bak 回滚（仅当 .bak 合法且版本匹配）
     const bakMod = tryRollbackSettingsBackup();
     if (isCompatibleSettingsModule(bakMod)) {
+        LAST_SETTINGS_LOAD_ERROR = null;
         return bakMod.createSettingsModule(createSettingsModuleDeps());
     }
 
+    LAST_SETTINGS_LOAD_ERROR = lastError || null;
     if (lastError) {
         console.warn(`[weather-widget-qweather] 设置模块不可用：${String((lastError && lastError.message) || lastError)}`);
     }
     return null;
 }
 
-async function presentSettingsUnavailableFallback(opts = {}, loadError = null) {
+async function presentSettingsUnavailableFallback(opts = {}, loadError = LAST_SETTINGS_LOAD_ERROR) {
     const currentSettings = sanitizeUserSettings(opts.settings || readUserSettings());
     const currentData = opts.rawData || SAMPLE_DATA;
     const systemIsDark = Boolean(opts.systemIsDark);
@@ -4993,7 +5030,7 @@ function buildWebViewThemePresets(...callArgs) {
 async function presentSettingsMenuLegacyUITable(opts = {}) {
     const api = await ensureSettingsModule();
     if (!api) {
-        return await presentSettingsUnavailableFallback(opts);
+        return await presentSettingsUnavailableFallback(opts, LAST_SETTINGS_LOAD_ERROR);
     }
     return await api.presentSettingsMenuLegacyUITable(opts);
 }
@@ -5001,7 +5038,7 @@ async function presentSettingsMenuLegacyUITable(opts = {}) {
 async function presentSettingsMenuWebView(opts = {}) {
     const api = await ensureSettingsModule();
     if (!api) {
-        return await presentSettingsUnavailableFallback(opts);
+        return await presentSettingsUnavailableFallback(opts, LAST_SETTINGS_LOAD_ERROR);
     }
     return await api.presentSettingsMenuWebView(opts);
 }
@@ -5009,7 +5046,7 @@ async function presentSettingsMenuWebView(opts = {}) {
 async function presentSettingsMenu(opts = {}) {
     const api = await ensureSettingsModule();
     if (!api) {
-        return await presentSettingsUnavailableFallback(opts);
+        return await presentSettingsUnavailableFallback(opts, LAST_SETTINGS_LOAD_ERROR);
     }
     return await api.presentSettingsMenu(opts);
 }
@@ -5368,6 +5405,7 @@ const EXPORTED_API = {
     buildWebViewThemePresets,
     SETTINGS_MODULE_API_VERSION,
     SETTINGS_MODULE_FILENAME,
+    getLocalSettingsModuleFilename,
     ensureSettingsModule,
     presentSettingsUnavailableFallback,
     buildFatalFallbackWidget,

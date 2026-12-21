@@ -908,11 +908,18 @@ function withTimeout(promise, ms, label = "operation") {
     return new Promise((resolve, reject) => {
         let settled = false;
         let timerId = null;
+        let scriptTimer = null;
         const finish = (fn, val) => {
             if (settled) return;
             settled = true;
             if (timerId !== null && typeof clearTimeout === "function") {
                 clearTimeout(timerId);
+            }
+            if (scriptTimer && typeof scriptTimer.invalidate === "function") {
+                try {
+                    scriptTimer.invalidate();
+                } catch (_) {}
+                scriptTimer = null;
             }
             fn(val);
         };
@@ -921,7 +928,7 @@ function withTimeout(promise, ms, label = "operation") {
                 finish(reject, new Error(`${label} timed out after ${ms}ms`));
             }, ms);
         } else if (typeof Timer !== "undefined" && typeof Timer.schedule === "function") {
-            Timer.schedule(ms, false, () => {
+            scriptTimer = Timer.schedule(Math.max(0.05, ms / 1000), false, () => {
                 finish(reject, new Error(`${label} timed out after ${ms}ms`));
             });
         }
