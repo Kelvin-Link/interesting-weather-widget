@@ -23,6 +23,7 @@ const DEFAULT_USER_SETTINGS = Object.freeze({
     customDarkBgHex: "",           // validated "#RRGGBB" when darkThemeId === "custom"
     enableSpeckleTexture: true,    // boolean
     macContinuityMode: false,      // boolean: constrain inner width/padding for macOS iPhone Continuity widgets
+    mediumMode: "overview",        // "overview" | "daily"
     cacheMode: "minutes",          // "minutes" | "hourly"
     tempUnit: "C",                 // "C" | "F"
     locationGranularity: "district", // "district" | "city"
@@ -398,6 +399,12 @@ function normalizeLocationGranularity(value, fallback = DEFAULT_USER_SETTINGS.lo
     return fallback === "city" ? "city" : "district";
 }
 
+function normalizeMediumMode(value, fallback = DEFAULT_USER_SETTINGS.mediumMode) {
+    const raw = String(value || "").trim().toLowerCase();
+    if (raw === "daily" || raw === "overview") return raw;
+    return fallback === "daily" ? "daily" : "overview";
+}
+
 function sanitizeUserSettings(raw) {
     const src = raw && typeof raw === "object" ? raw : {};
     const selectableIds = getSelectableThemeIds();
@@ -418,6 +425,10 @@ function sanitizeUserSettings(raw) {
     const macContinuityMode = typeof src.macContinuityMode === "boolean"
         ? src.macContinuityMode
         : DEFAULT_USER_SETTINGS.macContinuityMode;
+    const mediumMode = normalizeMediumMode(
+        src.mediumMode,
+        DEFAULT_USER_SETTINGS.mediumMode
+    );
     const cacheMode = ["minutes", "hourly"].includes(src.cacheMode)
         ? src.cacheMode
         : DEFAULT_USER_SETTINGS.cacheMode;
@@ -440,6 +451,7 @@ function sanitizeUserSettings(raw) {
         customDarkBgHex,
         enableSpeckleTexture,
         macContinuityMode,
+        mediumMode,
         cacheMode,
         tempUnit,
         locationGranularity,
@@ -1041,7 +1053,7 @@ function extractParamCredentials(rawParam) {
             token = String(parsed.token || parsed.jwtToken || parsed.apiToken || "").trim();
         }
     } else if (text.includes("|") && !looksLikeRuntimeKv(text)) {
-        const parts = text.split("|").map(s => s.trim()).filter(s => s && !isBooleanString(s));
+        const parts = text.split("|").map(s => s.trim()).filter(s => s && !isBooleanString(s) && !isMediumModeToken(s));
         if (parts.length === 1) {
             if (looksLikeApiHost(parts[0])) {
                 host = normalizeApiHost(parts[0]);
@@ -1085,7 +1097,7 @@ function extractParamCredentials(rawParam) {
             token = String(kv.token || kv.apitoken || kv.jwttoken || "").trim();
         } else {
             const rawParts = splitRuntimeParams(text);
-            const parts = rawParts.filter(p => !isBooleanString(p));
+            const parts = rawParts.filter(p => !isBooleanString(p) && !isMediumModeToken(p));
             if (parts.length === 1) {
                 if (looksLikeApiHost(parts[0])) {
                     host = normalizeApiHost(parts[0]);
@@ -1405,8 +1417,8 @@ async function persistAndApplyCredentials({
     };
 }
 
-const KNOWN_RUNTIME_KV_RE = /(?:^|[;&,，])\s*(?:branch|b|host|key|token|mac|m|payload|apihost|apikey|apitoken|jwttoken|padding|pad)\s*=/i;
-const RUNTIME_KV_COMMA_SPLIT_RE = /[,，](?=\s*(?:branch|b|host|key|token|mac|m|payload|apihost|apikey|apitoken|jwttoken|padding|pad)\s*=)/i;
+const KNOWN_RUNTIME_KV_RE = /(?:^|[;&,，])\s*(?:branch|b|host|key|token|mac|m|payload|apihost|apikey|apitoken|jwttoken|padding|pad|mode|medium|mediummode)\s*=/i;
+const RUNTIME_KV_COMMA_SPLIT_RE = /[,，](?=\s*(?:branch|b|host|key|token|mac|m|payload|apihost|apikey|apitoken|jwttoken|padding|pad|mode|medium|mediummode)\s*=)/i;
 
 function looksLikeRuntimeKv(rawParam) {
     return KNOWN_RUNTIME_KV_RE.test(String(rawParam || ""));
@@ -1419,6 +1431,54 @@ function isBooleanString(value) {
         v === "1" || v === "0" ||
         v === "yes" || v === "no" ||
         v === "on" || v === "off"
+    );
+}
+
+function parseMediumModeToken(value) {
+    const v = String(value || "").trim().toLowerCase();
+    if (v === "daily" || v === "overview") return v;
+    return "";
+}
+
+function isMediumModeToken(value) {
+    return Boolean(parseMediumModeToken(value));
+}
+
+function resolveEffectiveMediumMode(userSettings, rawParam, options = {}) {
+    const opts = options && typeof options === "object" ? options : {};
+    const explicitOpt = parseMediumModeToken(opts.mediumMode);
+    if (explicitOpt) return explicitOpt;
+
+    const text = String(rawParam || "").trim();
+    if (text) {
+        if (text.startsWith("{")) {
+            try {
+                const parsed = JSON.parse(text);
+                if (parsed && typeof parsed === "object") {
+                    const jsonMode = parseMediumModeToken(parsed.mode ?? parsed.mediumMode ?? parsed.medium);
+                    if (jsonMode) return jsonMode;
+                }
+            } catch (_) {}
+        } else if (looksLikeRuntimeKv(text)) {
+            const kv = parseRuntimeKv(text);
+            const kvMode = parseMediumModeToken(kv.mode || kv.medium || kv.mediummode);
+            if (kvMode) return kvMode;
+        } else if (text.includes("|")) {
+            for (const seg of text.split("|")) {
+                const pipeMode = parseMediumModeToken(seg);
+                if (pipeMode) return pipeMode;
+            }
+        } else {
+            for (const seg of splitRuntimeParams(text)) {
+                const tokenMode = parseMediumModeToken(seg);
+                if (tokenMode) return tokenMode;
+            }
+        }
+    }
+
+    return normalizeMediumMode(
+        userSettings && userSettings.mediumMode,
+        DEFAULT_USER_SETTINGS.mediumMode
     );
 }
 
@@ -2526,10 +2586,11 @@ function getAdaptiveTimelineWidthFallback(familyOrLargeMode, screenOrDevice, may
     return getWidgetContentWidth(familyOrLargeMode, screenOrDevice, maybeDevice);
 }
 
-// 渲染 large 组件底部 7 日居中预报区（完整保留 41cf85b 排版结构）。
-function buildDaily(container, weather, layout, theme = THEME) {
+// 渲染 large 底部预报区或 medium 一周预报模式（large 模式完整保留 41cf85b 排版结构）。
+function buildDaily(container, weather, layout, theme = THEME, options = {}) {
     const activeTheme = theme || THEME;
-    const source = Array.isArray(weather.daily) ? weather.daily.slice(0, 8) : [];
+    const isMediumDaily = Boolean(options && options.mediumDailyMode);
+    const source = Array.isArray(weather.daily) ? weather.daily.slice(0, isMediumDaily ? 7 : 8) : [];
     if (source.length === 0) return;
     const contentWidth = Math.max(1, layout.renderedBarWidth);
     const widgetWidth = layout && Number.isFinite(layout.effectiveWidgetWidth)
@@ -2549,7 +2610,7 @@ function buildDaily(container, weather, layout, theme = THEME) {
     row.size = new Size(layout.renderedBarWidth, 0);
 
     const count = source.length;
-    const designColWidth = contentWidth / 8;
+    const designColWidth = isMediumDaily ? contentWidth / 7.5 : contentWidth / 8;
     let colWidth = Math.round(designColWidth);
     if (colWidth * count > contentWidth) {
         colWidth = Math.floor(contentWidth / count);
@@ -2567,19 +2628,69 @@ function buildDaily(container, weather, layout, theme = THEME) {
         return gapBase + add;
     });
 
-    const scale = clamp((Math.min(...colWidths) / designColWidth) * narrowScale, 0.70, 1.18);
-    const dayFont = Math.round(TUNE.daily.dayFontBase * scale);
-    const hiFont = Math.round(TUNE.daily.hiFontBase * scale * 1.12);
-    const lowFont = Math.round(TUNE.daily.lowFontBase * scale);
-    const iconW = Math.min(colWidth, Math.round(TUNE.daily.iconWBase * scale));
-    const iconH = Math.round(TUNE.daily.iconHBase * (iconW / TUNE.daily.iconWBase));
-    const colHeight = Math.round(130 * scale);
-    const topGap = Math.max(1, Math.round(2 * scale));
+    let scale;
+    let dayFont;
+    let hiFont;
+    let lowFont;
+    let iconW;
+    let iconH;
+    let colHeight;
+    let topGap;
     const rowW = Math.max(1, colWidth);
-    const dayRowH = Math.max(16, Math.round(22 * scale));
-    const iconRowH = Math.max(iconH, Math.round(26 * scale));
-    const hiRowH = Math.max(20, Math.round(38 * scale));
-    const lowRowH = Math.max(18, Math.round(34 * scale));
+    let dayRowH;
+    let iconRowH;
+    let hiRowH;
+    let lowRowH;
+
+    if (isMediumDaily) {
+        const padV = layout && layout.widgetHeight <= 144 ? 10 : 12;
+        const availableHeight = Number.isFinite(options.availableHeight)
+            ? Math.max(80, Math.floor(options.availableHeight))
+            : Math.max(80, Math.floor(((layout && layout.widgetHeight) || 158) - padV * 2));
+        const widthScale = clamp(widgetWidth / 338, 0.78, 1.12);
+        const heightScale = availableHeight / 132;
+        scale = clamp(Math.min(widthScale * 1.06, heightScale), 0.72, 1.14);
+        dayFont = Math.round(TUNE.daily.dayFontBase * scale * 1.04);
+        hiFont = Math.round(TUNE.daily.hiFontBase * scale * 1.14);
+        lowFont = Math.round(TUNE.daily.lowFontBase * scale * 1.03);
+        iconW = Math.min(colWidth, Math.round(TUNE.daily.iconWBase * scale * 1.04));
+        iconH = Math.round(TUNE.daily.iconHBase * (iconW / TUNE.daily.iconWBase));
+        topGap = Math.max(2, Math.round(4 * scale));
+        dayRowH = Math.max(16, Math.round(22 * scale));
+        iconRowH = Math.max(iconH, Math.round(32 * scale));
+        hiRowH = Math.max(22, Math.round(38 * scale));
+        lowRowH = Math.max(18, Math.round(32 * scale));
+        let totalH = dayRowH + topGap * 2 + iconRowH + hiRowH + lowRowH;
+        if (totalH > availableHeight) {
+            const shrink = availableHeight / totalH;
+            topGap = Math.max(1, Math.floor(topGap * shrink));
+            dayRowH = Math.max(14, Math.floor(dayRowH * shrink));
+            iconRowH = Math.max(18, Math.floor(iconRowH * shrink));
+            hiRowH = Math.max(20, Math.floor(hiRowH * shrink));
+            lowRowH = Math.max(16, Math.floor(lowRowH * shrink));
+            if (iconH > iconRowH) {
+                iconH = iconRowH;
+                iconW = Math.min(colWidth, Math.round(iconH * (TUNE.daily.iconWBase / TUNE.daily.iconHBase)));
+            }
+            totalH = dayRowH + topGap * 2 + iconRowH + hiRowH + lowRowH;
+            while (totalH > availableHeight && hiRowH > 20) { hiRowH -= 1; totalH -= 1; }
+            while (totalH > availableHeight && lowRowH > 16) { lowRowH -= 1; totalH -= 1; }
+        }
+        colHeight = totalH;
+    } else {
+        scale = clamp((Math.min(...colWidths) / designColWidth) * narrowScale, 0.70, 1.18);
+        dayFont = Math.round(TUNE.daily.dayFontBase * scale);
+        hiFont = Math.round(TUNE.daily.hiFontBase * scale * 1.12);
+        lowFont = Math.round(TUNE.daily.lowFontBase * scale);
+        iconW = Math.min(colWidth, Math.round(TUNE.daily.iconWBase * scale));
+        iconH = Math.round(TUNE.daily.iconHBase * (iconW / TUNE.daily.iconWBase));
+        colHeight = Math.round(130 * scale);
+        topGap = Math.max(1, Math.round(2 * scale));
+        dayRowH = Math.max(16, Math.round(22 * scale));
+        iconRowH = Math.max(iconH, Math.round(26 * scale));
+        hiRowH = Math.max(20, Math.round(38 * scale));
+        lowRowH = Math.max(18, Math.round(34 * scale));
+    }
 
     for (let i = 0; i < count; i++) {
         const item = source[i];
@@ -4473,25 +4584,40 @@ function renderWeatherWidget(family, data, theme = THEME, enableTexture = CONFIG
         }
         const effectiveWidth = Number.isFinite(layout.effectiveWidgetWidth) ? layout.effectiveWidgetWidth : layout.widgetWidth;
         const narrowScale = effectiveWidth < 338 ? clamp(effectiveWidth / 338, 0.72, 1) : 1;
+        const effectiveMediumMode = normalizeMediumMode(opts.mediumMode, DEFAULT_USER_SETTINGS.mediumMode);
         applyWidgetBackground(widget, fam, layout, activeTheme, enableTexture);
-        const effectivePadding = layout && layout.padding ? layout.padding : WIDGET_PADDING;
-        widget.setPadding(
-            effectivePadding.top,
-            effectivePadding.left,
-            effectivePadding.bottom,
-            effectivePadding.right
-        );
 
-        const mainStack = widget.addStack();
-        mainStack.layoutVertically();
+        if (fam === "medium" && effectiveMediumMode === "daily") {
+            const padV = layout.widgetHeight <= 144 ? 10 : 12;
+            widget.setPadding(padV, 0, padV, 0);
+            widget.addSpacer();
+            const mainStack = widget.addStack();
+            mainStack.layoutVertically();
+            buildDaily(mainStack, displayData, layout, activeTheme, {
+                mediumDailyMode: true,
+                availableHeight: Math.max(80, layout.widgetHeight - padV * 2),
+            });
+            widget.addSpacer();
+        } else {
+            const effectivePadding = layout && layout.padding ? layout.padding : WIDGET_PADDING;
+            widget.setPadding(
+                effectivePadding.top,
+                effectivePadding.left,
+                effectivePadding.bottom,
+                effectivePadding.right
+            );
 
-        buildHeader(mainStack, displayData, isLarge, layout, activeTheme);
-        mainStack.addSpacer(narrowScale < 1 ? Math.round((isLarge ? 16 : 10) * narrowScale) : (isLarge ? 16 : 10));
-        buildTimeline(mainStack, displayData, isLarge, layout, activeTheme);
+            const mainStack = widget.addStack();
+            mainStack.layoutVertically();
 
-        if (isLarge) {
-            mainStack.addSpacer(narrowScale < 1 ? Math.round(18 * narrowScale) : 18);
-            buildDaily(mainStack, displayData, layout, activeTheme);
+            buildHeader(mainStack, displayData, isLarge, layout, activeTheme);
+            mainStack.addSpacer(narrowScale < 1 ? Math.round((isLarge ? 16 : 10) * narrowScale) : (isLarge ? 16 : 10));
+            buildTimeline(mainStack, displayData, isLarge, layout, activeTheme);
+
+            if (isLarge) {
+                mainStack.addSpacer(narrowScale < 1 ? Math.round(18 * narrowScale) : 18);
+                buildDaily(mainStack, displayData, layout, activeTheme);
+            }
         }
     }
 
@@ -4558,6 +4684,7 @@ function createSettingsModuleDeps() {
         normalizeHexColor,
         hexToRgb,
         normalizeLocationGranularity,
+        normalizeMediumMode,
         sanitizeUserSettings,
         readUserSettings,
         writeUserSettings,
@@ -4861,7 +4988,10 @@ async function presentSettingsUnavailableFallback(opts = {}, loadError = LAST_SE
             displayData,
             activeTheme,
             currentSettings.enableSpeckleTexture,
-            { macContinuityMode: currentSettings.macContinuityMode }
+            {
+                macContinuityMode: currentSettings.macContinuityMode,
+                mediumMode: resolveEffectiveMediumMode(currentSettings, opts.rawParam),
+            }
         );
         widget.refreshAfterDate = computeNextRefreshDate(currentSettings.cacheMode);
         await presentWidgetPreview(widget, fam);
@@ -5039,13 +5169,18 @@ async function main() {
             activeTheme = resolveActiveTheme(userSettings, systemIsDark);
             THEME = activeTheme;
 
+            const effectiveMediumMode = resolveEffectiveMediumMode(userSettings, rawParam);
             const displayData = applyTempUnitToWeatherData(rawData, userSettings.tempUnit);
             const widget = renderWeatherWidget(
                 family,
                 displayData,
                 activeTheme,
                 userSettings.enableSpeckleTexture,
-                { logMetrics: isDevBranch(), macContinuityMode: userSettings.macContinuityMode }
+                {
+                    logMetrics: isDevBranch(),
+                    macContinuityMode: userSettings.macContinuityMode,
+                    mediumMode: effectiveMediumMode,
+                }
             );
             widget.refreshAfterDate = computeNextRefreshDate(userSettings.cacheMode);
             if (typeof Script !== "undefined") {
@@ -5055,13 +5190,18 @@ async function main() {
             return widget;
         }
 
+        const effectiveMediumMode = resolveEffectiveMediumMode(userSettings, rawParam);
         const displayData = applyTempUnitToWeatherData(rawData, userSettings.tempUnit);
         const widget = renderWeatherWidget(
             family,
             displayData,
             activeTheme,
             userSettings.enableSpeckleTexture,
-            { logMetrics: !runsInWidget || isDevBranch(), macContinuityMode: userSettings.macContinuityMode }
+            {
+                logMetrics: !runsInWidget || isDevBranch(),
+                macContinuityMode: userSettings.macContinuityMode,
+                mediumMode: effectiveMediumMode,
+            }
         );
         widget.refreshAfterDate = computeNextRefreshDate(userSettings.cacheMode);
 
@@ -5245,6 +5385,9 @@ const EXPORTED_API = {
     clamp,
     convertTempValue,
     applyTempUnitToWeatherData,
+    normalizeMediumMode,
+    isMediumModeToken,
+    resolveEffectiveMediumMode,
     renderWeatherWidget,
     presentWidgetPreview,
     presentSettingsMenu,

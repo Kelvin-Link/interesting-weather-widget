@@ -20,8 +20,8 @@ const REQUEST_TIMEOUT_SEC = 12;
 const WIDGET_REQUEST_TIMEOUT_SEC = 5;
 const WIDGET_UPDATE_TTL_MS = 24 * 60 * 60 * 1000;
 const WIDGET_FAILURE_RETRY_MS = 60 * 60 * 1000;
-const KNOWN_KV_PARAM_RE = /(?:^|[;&,，])\s*(?:branch|b|host|key|token|mac|m|payload|apihost|apikey|apitoken|jwttoken)\s*=/i;
-const KV_COMMA_SPLIT_RE = /[,，](?=\s*(?:branch|b|host|key|token|mac|m|payload|apihost|apikey|apitoken|jwttoken)\s*=)/i;
+const KNOWN_KV_PARAM_RE = /(?:^|[;&,，])\s*(?:branch|b|host|key|token|mac|m|payload|apihost|apikey|apitoken|jwttoken|mode|medium|mediummode)\s*=/i;
+const KV_COMMA_SPLIT_RE = /[,，](?=\s*(?:branch|b|host|key|token|mac|m|payload|apihost|apikey|apitoken|jwttoken|mode|medium|mediummode)\s*=)/i;
 
 const rawParam = String(args.widgetParameter || "").trim();
 const parsed = parseLauncherParam(rawParam);
@@ -220,6 +220,12 @@ function parseLauncherParam(text) {
     return { branch, forwardedParam };
   }
 
+  // 单值显示模式（daily / overview）优先透传给主脚本，避免被误识别为分支名
+  const lowerText = text.toLowerCase();
+  if (lowerText === "daily" || lowerText === "overview") {
+    return { branch: DEFAULT_BRANCH, forwardedParam: `mode=${lowerText}` };
+  }
+
   // 单值分支（排除明显是和风 API 域名的输入，交由主脚本提示缺少 Key）
   if (
     /^[A-Za-z0-9._/-]+$/.test(text) &&
@@ -263,8 +269,52 @@ function buildForwardedPayloadFromKv(kv) {
   const key = (kv.key || kv.apikey || "").trim();
   const token = (kv.token || kv.apitoken || kv.jwttoken || "").trim();
   const mac = normalizeBoolString(kv.mac || kv.m || "");
+  const mode = (kv.mode || kv.medium || kv.mediummode || "").trim();
 
-  if (kv.payload) return String(kv.payload).trim();
+  if (kv.payload) {
+    const payloadStr = String(kv.payload).trim();
+    if (!mode) return payloadStr;
+    if (payloadStr.startsWith("{")) {
+      try {
+        const parsedObj = JSON.parse(payloadStr);
+        if (parsedObj && typeof parsedObj === "object" && !Array.isArray(parsedObj)) {
+          const hasModeKey = Object.keys(parsedObj).some(
+            k => /^(?:mode|mediummode|medium)$/i.test(k) &&
+              parsedObj[k] !== undefined &&
+              parsedObj[k] !== null &&
+              String(parsedObj[k]).trim() !== ""
+          );
+          if (!hasModeKey) {
+            parsedObj.mode = mode;
+          }
+          return JSON.stringify(parsedObj);
+        }
+      } catch (_) {}
+      return payloadStr;
+    }
+    if (looksLikeKvParam(payloadStr)) {
+      if (!/(?:^|[;&,，])\s*(?:mode|medium|mediummode)\s*=/i.test(payloadStr)) {
+        return `${payloadStr};mode=${mode}`;
+      }
+      return payloadStr;
+    }
+    if (payloadStr.includes("|")) {
+      const hasPipeMode = payloadStr.split("|").some(seg => /^(?:daily|overview)$/i.test(seg.trim()));
+      return hasPipeMode ? payloadStr : `${payloadStr}|${mode}`;
+    }
+    const hasCommaMode = payloadStr.split(/[,，]/).some(seg => /^(?:daily|overview)$/i.test(seg.trim()));
+    return hasCommaMode ? payloadStr : `${payloadStr},${mode}`;
+  }
+
+  if (mode) {
+    const kvParts = [];
+    if (host) kvParts.push(`host=${host}`);
+    if (key) kvParts.push(`key=${key}`);
+    if (token) kvParts.push(`token=${token}`);
+    if (mac) kvParts.push(`mac=${mac}`);
+    kvParts.push(`mode=${mode}`);
+    return kvParts.join(";");
+  }
 
   const parts = [];
   if (host) parts.push(host);
