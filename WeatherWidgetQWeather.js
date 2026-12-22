@@ -2261,11 +2261,12 @@ function makeTextImage(text, font, color, options) {
     const padTop = Number.isFinite(opts.padTop) ? opts.padTop : 1;
     const padBottom = Number.isFinite(opts.padBottom) ? opts.padBottom : 2;
     const fontSize = Number.isFinite(opts.fontSize) ? opts.fontSize : 12;
+    const heightFactor = Number.isFinite(opts.heightFactor) ? opts.heightFactor : 1;
     const scaleX = Number.isFinite(opts.scaleX) ? opts.scaleX : 1;
     const charCount = Math.max(str.length, Math.max(0, Math.round(minChars)));
 
     const baseWidth = Math.max(6, Math.ceil(fontSize * (charCount * widthFactor + baseChars)) + padX * 2);
-    const baseHeight = Math.max(6, Math.ceil(fontSize + padTop + padBottom));
+    const baseHeight = Math.max(6, Math.ceil(fontSize * heightFactor + padTop + padBottom));
 
     const baseCtx = new DrawContext();
     baseCtx.size = new Size(baseWidth, baseHeight);
@@ -2636,6 +2637,7 @@ function buildDaily(container, weather, layout, theme = THEME, options = {}) {
     let iconH;
     let colHeight;
     let topGap;
+    let hiLowGap = 0;
     const rowW = Math.max(1, colWidth);
     let dayRowH;
     let iconRowH;
@@ -2653,31 +2655,33 @@ function buildDaily(container, weather, layout, theme = THEME, options = {}) {
         const widthScale = clamp(widgetWidth / 338, 0.78, 1.12);
         const heightScale = clamp(cardH / 159, 0.82, 1.14);
         scale = clamp(Math.min(widthScale * 1.04, heightScale), 0.78, 1.12);
-        dayFont = Math.max(10, Math.round(12.5 * scale));
+        dayFont = Math.max(10, Math.round(11 * scale));
         hiFont = Math.max(18, Math.round(23 * scale));
         lowFont = Math.max(16, Math.round(21 * scale));
         iconW = Math.min(colWidth, Math.round(31 * scale));
         iconH = Math.round(iconW * (TUNE.daily.iconHBase / TUNE.daily.iconWBase));
-        topGap = Math.max(4, Math.round(6 * scale));
-        dayRowH = Math.max(14, Math.round(17 * scale));
+        topGap = Math.max(7, Math.round(8 * scale));
+        hiLowGap = Math.max(1, Math.round(2 * scale));
+        dayRowH = dayFont + 2;
         iconRowH = Math.max(iconH, Math.round(26 * scale));
-        hiRowH = Math.max(18, Math.round(23 * scale));
-        lowRowH = Math.max(16, Math.round(21 * scale));
-        let totalH = dayRowH + topGap * 2 + iconRowH + hiRowH + lowRowH;
+        hiRowH = Math.ceil(hiFont * 0.78) + 1;
+        lowRowH = Math.ceil(lowFont * 0.78) + 1;
+        let totalH = dayRowH + topGap * 2 + iconRowH + hiRowH + hiLowGap + lowRowH;
         if (totalH > availableHeight) {
             const shrink = availableHeight / totalH;
             topGap = Math.max(2, Math.floor(topGap * shrink));
-            dayRowH = Math.max(14, Math.floor(dayRowH * shrink));
+            hiLowGap = Math.max(1, Math.floor(hiLowGap * shrink));
+            dayRowH = Math.max(12, Math.floor(dayRowH * shrink));
             iconRowH = Math.max(18, Math.floor(iconRowH * shrink));
-            hiRowH = Math.max(18, Math.floor(hiRowH * shrink));
-            lowRowH = Math.max(16, Math.floor(lowRowH * shrink));
+            hiRowH = Math.max(14, Math.floor(hiRowH * shrink));
+            lowRowH = Math.max(13, Math.floor(lowRowH * shrink));
             if (iconH > iconRowH) {
                 iconH = iconRowH;
                 iconW = Math.min(colWidth, Math.round(iconH * (TUNE.daily.iconWBase / TUNE.daily.iconHBase)));
             }
-            totalH = dayRowH + topGap * 2 + iconRowH + hiRowH + lowRowH;
-            while (totalH > availableHeight && hiRowH > 18) { hiRowH -= 1; totalH -= 1; }
-            while (totalH > availableHeight && lowRowH > 16) { lowRowH -= 1; totalH -= 1; }
+            totalH = dayRowH + topGap * 2 + iconRowH + hiRowH + hiLowGap + lowRowH;
+            while (totalH > availableHeight && hiRowH > 14) { hiRowH -= 1; totalH -= 1; }
+            while (totalH > availableHeight && lowRowH > 13) { lowRowH -= 1; totalH -= 1; }
         }
         colHeight = totalH;
     } else {
@@ -2715,7 +2719,14 @@ function buildDaily(container, weather, layout, theme = THEME, options = {}) {
             item.day,
             Font.mediumSystemFont(dayFont),
             activeTheme.textPrimary,
-            { fontSize: dayFont, widthFactor: 0.98, baseChars: 0.18, padX: 1, padTop: 0, padBottom: 2 }
+            {
+                fontSize: dayFont,
+                widthFactor: 0.98,
+                baseChars: 0.18,
+                padX: 1,
+                padTop: isMediumDaily ? 1 : 0,
+                padBottom: isMediumDaily ? 1 : 2,
+            }
         );
         const dayView = dayRow.addImage(dayImage);
         dayView.imageSize = fitImageSize(dayImage.size, rowW, dayRowH);
@@ -2747,7 +2758,8 @@ function buildDaily(container, weather, layout, theme = THEME, options = {}) {
                 alignCenter: true,
                 padX: 2,
                 padTop: 0,
-                padBottom: isMediumDaily ? 2 : 4,
+                padBottom: isMediumDaily ? 1 : 4,
+                ...(isMediumDaily ? { heightFactor: 0.78 } : {}),
                 scaleX: 0.92,
             }
         );
@@ -2755,6 +2767,9 @@ function buildDaily(container, weather, layout, theme = THEME, options = {}) {
         hiView.imageSize = fitImageSize(hiImage.size, rowW, hiRowH);
         hiRow.addSpacer();
 
+        if (isMediumDaily && hiLowGap > 0) {
+            inner.addSpacer(hiLowGap);
+        }
         const lowRow = inner.addStack();
         lowRow.layoutHorizontally();
         lowRow.size = new Size(rowW, lowRowH);
@@ -2771,7 +2786,8 @@ function buildDaily(container, weather, layout, theme = THEME, options = {}) {
                 alignCenter: true,
                 padX: 2,
                 padTop: 0,
-                padBottom: isMediumDaily ? 2 : 4,
+                padBottom: isMediumDaily ? 1 : 4,
+                ...(isMediumDaily ? { heightFactor: 0.78 } : {}),
                 scaleX: 0.94,
             }
         );
@@ -4593,6 +4609,7 @@ function renderWeatherWidget(family, data, theme = THEME, enableTexture = CONFIG
         if (fam === "medium" && effectiveMediumMode === "daily") {
             const padV = layout.widgetHeight <= 144 ? 10 : 12;
             widget.setPadding(padV, 0, padV, 0);
+            widget.spacing = 0;
             widget.addSpacer();
             const mainStack = widget.addStack();
             mainStack.layoutVertically();
