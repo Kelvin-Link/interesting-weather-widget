@@ -453,10 +453,20 @@ function getLocalSettingsFilename() {
     return resolveBranchScopedFilename(SETTINGS_FILENAME);
 }
 
+function localFileExists(filename) {
+    if (typeof FileManager === "undefined") return false;
+    try {
+        const fm = FileManager.local();
+        return Boolean(fm.fileExists(fm.joinPath(fm.documentsDirectory(), filename)));
+    } catch (_) {
+        return false;
+    }
+}
+
 function readUserSettings() {
     const filename = getLocalSettingsFilename();
     let raw = readJsonFile(filename);
-    if (raw === null && filename !== SETTINGS_FILENAME) {
+    if (raw === null && filename !== SETTINGS_FILENAME && !localFileExists(filename)) {
         raw = readJsonFile(SETTINGS_FILENAME);
     }
     return sanitizeUserSettings(raw);
@@ -4064,19 +4074,12 @@ function clearWidgetCaches() {
         tryRemove(GEO_CACHE_FILENAME);
 
         if (typeof fm.listContents === "function") {
-            const currentSettingsFilename = getLocalSettingsFilename();
             const entries = fm.listContents(dir);
             if (Array.isArray(entries)) {
+                // 仅清理 weather-widget-bg-v*.png 背景图缓存，设置与定位等 .json 文件天然不受影响
                 for (const entry of entries) {
                     const name = String(entry || "");
-                    if (
-                        name !== SETTINGS_FILENAME &&
-                        name !== currentSettingsFilename &&
-                        !/^weather-widget-qweather-settings(?:\..+)?\.json$/i.test(name) &&
-                        name !== LAST_LOCATION_FILENAME &&
-                        name.startsWith("weather-widget-bg-v") &&
-                        name.endsWith(".png")
-                    ) {
+                    if (name.startsWith("weather-widget-bg-v") && name.endsWith(".png")) {
                         tryRemove(name);
                     }
                 }

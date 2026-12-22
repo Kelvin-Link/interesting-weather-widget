@@ -343,7 +343,7 @@ function sanitizeBranchName(branch) {
   return /^[A-Za-z0-9._/-]+$/.test(b) ? b : DEFAULT_BRANCH;
 }
 
-// 分支文件名 sanitize：与 WeatherWidgetQWeather.js 的 getLocalSettingsModuleFilename 保持双侧同步。
+// 分支文件名 sanitize：与 WeatherWidgetQWeather.js 的 resolveBranchScopedFilename 保持双侧同步。
 function resolveBranchLocalFilename(baseFilename, branchName, canonicalBranch = PRODUCTION_BRANCH) {
   const b = String(branchName || "").trim();
   if (!b || b === canonicalBranch) return baseFilename;
