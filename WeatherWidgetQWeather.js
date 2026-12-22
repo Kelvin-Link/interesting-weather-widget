@@ -2644,36 +2644,39 @@ function buildDaily(container, weather, layout, theme = THEME, options = {}) {
 
     if (isMediumDaily) {
         const padV = layout && layout.widgetHeight <= 144 ? 10 : 12;
+        const cardH = layout && Number.isFinite(layout.widgetHeight) && layout.widgetHeight > 0
+            ? layout.widgetHeight
+            : 158;
         const availableHeight = Number.isFinite(options.availableHeight)
             ? Math.max(80, Math.floor(options.availableHeight))
-            : Math.max(80, Math.floor(((layout && layout.widgetHeight) || 158) - padV * 2));
+            : Math.max(80, Math.floor(cardH - padV * 2));
         const widthScale = clamp(widgetWidth / 338, 0.78, 1.12);
-        const heightScale = availableHeight / 132;
-        scale = clamp(Math.min(widthScale * 1.06, heightScale), 0.72, 1.14);
-        dayFont = Math.round(TUNE.daily.dayFontBase * scale * 1.04);
-        hiFont = Math.round(TUNE.daily.hiFontBase * scale * 1.14);
-        lowFont = Math.round(TUNE.daily.lowFontBase * scale * 1.03);
-        iconW = Math.min(colWidth, Math.round(TUNE.daily.iconWBase * scale * 1.04));
-        iconH = Math.round(TUNE.daily.iconHBase * (iconW / TUNE.daily.iconWBase));
-        topGap = Math.max(2, Math.round(4 * scale));
-        dayRowH = Math.max(16, Math.round(22 * scale));
-        iconRowH = Math.max(iconH, Math.round(32 * scale));
-        hiRowH = Math.max(22, Math.round(38 * scale));
-        lowRowH = Math.max(18, Math.round(32 * scale));
+        const heightScale = clamp(cardH / 159, 0.82, 1.14);
+        scale = clamp(Math.min(widthScale * 1.04, heightScale), 0.78, 1.12);
+        dayFont = Math.max(10, Math.round(12.5 * scale));
+        hiFont = Math.max(18, Math.round(23 * scale));
+        lowFont = Math.max(16, Math.round(21 * scale));
+        iconW = Math.min(colWidth, Math.round(31 * scale));
+        iconH = Math.round(iconW * (TUNE.daily.iconHBase / TUNE.daily.iconWBase));
+        topGap = Math.max(4, Math.round(6 * scale));
+        dayRowH = Math.max(14, Math.round(17 * scale));
+        iconRowH = Math.max(iconH, Math.round(26 * scale));
+        hiRowH = Math.max(18, Math.round(23 * scale));
+        lowRowH = Math.max(16, Math.round(21 * scale));
         let totalH = dayRowH + topGap * 2 + iconRowH + hiRowH + lowRowH;
         if (totalH > availableHeight) {
             const shrink = availableHeight / totalH;
-            topGap = Math.max(1, Math.floor(topGap * shrink));
+            topGap = Math.max(2, Math.floor(topGap * shrink));
             dayRowH = Math.max(14, Math.floor(dayRowH * shrink));
             iconRowH = Math.max(18, Math.floor(iconRowH * shrink));
-            hiRowH = Math.max(20, Math.floor(hiRowH * shrink));
+            hiRowH = Math.max(18, Math.floor(hiRowH * shrink));
             lowRowH = Math.max(16, Math.floor(lowRowH * shrink));
             if (iconH > iconRowH) {
                 iconH = iconRowH;
                 iconW = Math.min(colWidth, Math.round(iconH * (TUNE.daily.iconWBase / TUNE.daily.iconHBase)));
             }
             totalH = dayRowH + topGap * 2 + iconRowH + hiRowH + lowRowH;
-            while (totalH > availableHeight && hiRowH > 20) { hiRowH -= 1; totalH -= 1; }
+            while (totalH > availableHeight && hiRowH > 18) { hiRowH -= 1; totalH -= 1; }
             while (totalH > availableHeight && lowRowH > 16) { lowRowH -= 1; totalH -= 1; }
         }
         colHeight = totalH;
@@ -2744,7 +2747,7 @@ function buildDaily(container, weather, layout, theme = THEME, options = {}) {
                 alignCenter: true,
                 padX: 2,
                 padTop: 0,
-                padBottom: 4,
+                padBottom: isMediumDaily ? 2 : 4,
                 scaleX: 0.92,
             }
         );
@@ -2768,7 +2771,7 @@ function buildDaily(container, weather, layout, theme = THEME, options = {}) {
                 alignCenter: true,
                 padX: 2,
                 padTop: 0,
-                padBottom: 4,
+                padBottom: isMediumDaily ? 2 : 4,
                 scaleX: 0.94,
             }
         );
