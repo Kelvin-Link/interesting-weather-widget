@@ -299,34 +299,6 @@ const THEME_PRESETS = Object.freeze({
 // 实验开关：当前已屏蔽静态尺寸表查表逻辑，100% 依赖实时 Device.* 数值动态计算。
 const ENABLE_STATIC_SIZE_MAP = false;
 
-/* 静态机型尺寸对照表已屏蔽停用（保留作历史参考，运行期绝不查表）：
-const IOS_WIDGET_SIZE_MAP = {
-    "320x568": { small: 141, medium: 292, large: 311 },
-    "375x667": { small: 148, medium: 321, large: 337 },
-    "375x812": { small: 155, medium: 329, large: 345 },
-    "390x844": { small: 158, medium: 338, large: 354 },
-    "393x852": { small: 158, medium: 338, large: 354 },
-    "402x874": { small: 162, medium: 352, large: 370 },
-    "414x736": { small: 157, medium: 321, large: 337 },
-    "414x896": { small: 169, medium: 360, large: 379 },
-    "428x926": { small: 170, medium: 364, large: 382 },
-    "430x932": { small: 170, medium: 364, large: 382 },
-    "440x956": { small: 176, medium: 376, large: 394 },
-    "744x1133": { small: 120, medium: 260, large: 260 },
-    "768x1024": { small: 120, medium: 260, large: 260 },
-    "810x1080": { small: 124, medium: 272, large: 272 },
-    "820x1180": { small: 136, medium: 300, large: 300 },
-    "834x1112": { small: 132, medium: 288, large: 288 },
-    "834x1194": { small: 136, medium: 300, large: 300 },
-    "834x1210": { small: 136, medium: 300, large: 300 },
-    "954x1373": { small: 160, medium: 350, large: 350 },
-    "970x1389": { small: 160, medium: 350, large: 350 },
-    "1024x1366": { small: 160, medium: 356, large: 356 },
-    "1032x1376": { small: 160, medium: 356, large: 356 },
-    "1192x1590": { small: 188, medium: 412, large: 412 },
-};
-*/
-
 // macOS WidgetKit 固定桌面小组件规格（pt），不随外接显示器分辨率或缩放变化。
 const MAC_WIDGET_SIZE = {
     small: { width: 158, height: 158 },
@@ -459,13 +431,40 @@ function sanitizeUserSettings(raw) {
     };
 }
 
+function resolveBranchScopedFilename(baseFilename, branchName = getRuntimeBranchName()) {
+    const base = String(baseFilename || "");
+    const branch = String(branchName || "").trim();
+    if (!branch || branch === "main") {
+        return base;
+    }
+    // 分支文件名 sanitize：与 QWeatherLauncher.js 的 resolveBranchLocalFilename 保持双侧同步。
+    const safeBranch = branch
+        .replace(/[^A-Za-z0-9._-]+/g, "_")
+        .replace(/\.{2,}/g, "_")
+        .replace(/^[._]+|[._]+$/g, "") || "branch";
+    const extMatch = base.match(/(\.(?:js|json))$/i);
+    if (extMatch) {
+        return `${base.slice(0, -extMatch[1].length)}.${safeBranch}${extMatch[1]}`;
+    }
+    return `${base}.${safeBranch}`;
+}
+
+function getLocalSettingsFilename() {
+    return resolveBranchScopedFilename(SETTINGS_FILENAME);
+}
+
 function readUserSettings() {
-    return sanitizeUserSettings(readJsonFile(SETTINGS_FILENAME));
+    const filename = getLocalSettingsFilename();
+    let raw = readJsonFile(filename);
+    if (raw === null && filename !== SETTINGS_FILENAME) {
+        raw = readJsonFile(SETTINGS_FILENAME);
+    }
+    return sanitizeUserSettings(raw);
 }
 
 function writeUserSettings(settings) {
     const clean = sanitizeUserSettings(settings);
-    writeJsonFile(SETTINGS_FILENAME, clean);
+    writeJsonFile(getLocalSettingsFilename(), clean);
     return clean;
 }
 
@@ -4065,12 +4064,15 @@ function clearWidgetCaches() {
         tryRemove(GEO_CACHE_FILENAME);
 
         if (typeof fm.listContents === "function") {
+            const currentSettingsFilename = getLocalSettingsFilename();
             const entries = fm.listContents(dir);
             if (Array.isArray(entries)) {
                 for (const entry of entries) {
                     const name = String(entry || "");
                     if (
                         name !== SETTINGS_FILENAME &&
+                        name !== currentSettingsFilename &&
+                        !/^weather-widget-qweather-settings(?:\..+)?\.json$/i.test(name) &&
                         name !== LAST_LOCATION_FILENAME &&
                         name.startsWith("weather-widget-bg-v") &&
                         name.endsWith(".png")
@@ -4681,13 +4683,7 @@ function getLocalSettingsModuleFilename() {
     ) {
         return injected;
     }
-    // 分支文件名 sanitize：与 QWeatherLauncher.js 的 resolveBranchLocalFilename 保持双侧同步。
-    const branch = getRuntimeBranchName();
-    if (branch && branch !== "main") {
-        const safeBranch = branch.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/\.{2,}/g, "_").replace(/^[._]+|[._]+$/g, "") || "branch";
-        return SETTINGS_MODULE_FILENAME.replace(/\.js$/i, `.${safeBranch}.js`);
-    }
-    return SETTINGS_MODULE_FILENAME;
+    return resolveBranchScopedFilename(SETTINGS_MODULE_FILENAME);
 }
 
 function createSettingsModuleDeps() {
@@ -5285,6 +5281,8 @@ const EXPORTED_API = {
     getSelectableThemeIds,
     normalizeLocationGranularity,
     sanitizeUserSettings,
+    resolveBranchScopedFilename,
+    getLocalSettingsFilename,
     readUserSettings,
     writeUserSettings,
     relativeLuminance,
