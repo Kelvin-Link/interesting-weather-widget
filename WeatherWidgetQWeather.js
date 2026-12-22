@@ -699,7 +699,8 @@ const TUNE = {
         iconWBase: 36,
         iconHBase: 30,
         iconPadTop: 0,
-        iconPadBottom: 8,
+        iconPadBottom: 2,
+        iconZoom: 1.12,
     },
 };
 
@@ -3157,20 +3158,27 @@ function makeMainConditionIcon(condition, largeMode, theme = THEME) {
     return ctx.getImage();
 }
 
-// 生成 daily 区域小天气图标（在安全画布内居中保持 1:1 不变形）。
+// 生成 daily 区域小天气图标（按比例缩放留白并按全局包围盒光学居中放大，保持 1:1 不变形）。
 function makeDailyConditionIcon(condition, targetW, targetH, theme = THEME) {
     const outW = Math.max(2, Math.round(targetW * 2));
     const outH = Math.max(2, Math.round(targetH * 2));
-    const padTop = Math.max(0, Math.round(TUNE.daily.iconPadTop * 2));
-    const padBottom = Math.max(0, Math.round(TUNE.daily.iconPadBottom * 2));
+    const padScale = TUNE.daily.iconHBase > 0 ? clamp(targetH / TUNE.daily.iconHBase, 0.5, 1.5) : 1;
+    const padTop = Math.max(0, Math.round(TUNE.daily.iconPadTop * 2 * padScale));
+    const padBottom = Math.max(0, Math.round(TUNE.daily.iconPadBottom * 2 * padScale));
     const padSide = 2;
     const availW = Math.max(1, outW - padSide * 2);
     const availH = Math.max(1, outH - padTop - padBottom);
-    const drawSide = Math.max(1, Math.min(availW, availH));
+    const fitSide = Math.max(1, Math.min(availW, availH));
+    const zoom = Number.isFinite(TUNE.daily.iconZoom) && TUNE.daily.iconZoom > 0 ? TUNE.daily.iconZoom : 1;
+    const drawSide = Math.max(1, Math.round(fitSide * zoom));
 
-    const base = makeWeatherIcon(condition, 84, theme || THEME);
-    const drawX = Math.round((outW - drawSide) / 2);
-    const drawY = Math.round(padTop + (availH - drawSide) / 2);
+    const base = makeWeatherIcon(condition, Math.max(84, drawSide), theme || THEME);
+    const drawX = zoom === 1
+        ? Math.round((outW - drawSide) / 2)
+        : Math.round(outW * 0.5 - drawSide * 0.481);
+    const drawY = zoom === 1
+        ? Math.round(padTop + (availH - drawSide) / 2)
+        : Math.round(padTop + availH * 0.5 - drawSide * 0.5125);
 
     const ctx = new DrawContext();
     ctx.size = new Size(outW, outH);
