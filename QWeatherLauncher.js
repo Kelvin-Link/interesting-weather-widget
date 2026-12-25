@@ -1,6 +1,6 @@
-// QWeather 启动器（极简防变砖版 + 24h 节流自动更新 + App 态双文件并行同步）：
+// QWeather 启动器（极简防变砖版 + Gitee 主源 / GitHub Raw 兜底 + 24h 节流自动更新 + App 态双文件并行同步）：
 // 1) 桌面小组件刷新且本地脚本已存在时：24 小时内直接本地秒开（不请求网络）；超过 24 小时静默检查一次主脚本更新（5s 短超时，失败后 1 小时内冷却不再请求），零触碰设置模块
-// 2) App 内运行或本地脚本缺失时拉取线上最新脚本（12s 超时），App 态并行同步主脚本与设置模块，校验通过后备份旧版(.bak)再更新；设置模块失败不阻塞主脚本运行
+// 2) App 内运行或本地脚本缺失时拉取线上最新脚本（Gitee 主源优先，失败自动回退 GitHub Raw，12s 超时），App 态并行同步主脚本与设置模块，校验通过后备份旧版(.bak)再更新；设置模块失败不阻塞主脚本运行
 // 3) 新版启动异常时自动回滚至 .bak 并重试一次
 //
 // 参数说明（长按小组件 -> 编辑小组件 -> Parameter）：
@@ -9,6 +9,7 @@
 // - 老用户兼容：仍支持 host,key[,token][,true] / branch||payload / 键值模式（优先级高于本地 Keychain）
 
 const GITEE_REPO = "https://gitee.com/cestlavie_lkr/scriptable_weather_widget_public";
+const GITHUB_RAW_BASE = "https://raw.githubusercontent.com/Kelvin-Link/interesting-weather-widget";
 const DEFAULT_BRANCH = "main";
 const PRODUCTION_BRANCH = "main";
 const TARGET_SCRIPT_FILENAME = "WeatherWidgetQWeather.js";
@@ -27,8 +28,13 @@ const rawParam = String(args.widgetParameter || "").trim();
 const parsed = parseLauncherParam(rawParam);
 const branch = parsed.branch;
 const forwardedParam = parsed.forwardedParam;
-const RAW_URL = `${GITEE_REPO}/raw/${encodeURIComponent(branch)}/${TARGET_SCRIPT_FILENAME}`;
-const SETTINGS_RAW_URL = `${GITEE_REPO}/raw/${encodeURIComponent(branch)}/${SETTINGS_SCRIPT_FILENAME}`;
+const ENCODED_BRANCH = encodeBranchPath(branch);
+const RAW_URL = `${GITEE_REPO}/raw/${ENCODED_BRANCH}/${TARGET_SCRIPT_FILENAME}`;
+const GITHUB_RAW_URL = `${GITHUB_RAW_BASE}/${ENCODED_BRANCH}/${TARGET_SCRIPT_FILENAME}`;
+const RAW_URLS = [RAW_URL, GITHUB_RAW_URL];
+const SETTINGS_RAW_URL = `${GITEE_REPO}/raw/${ENCODED_BRANCH}/${SETTINGS_SCRIPT_FILENAME}`;
+const SETTINGS_GITHUB_RAW_URL = `${GITHUB_RAW_BASE}/${ENCODED_BRANCH}/${SETTINGS_SCRIPT_FILENAME}`;
+const SETTINGS_RAW_URLS = [SETTINGS_RAW_URL, SETTINGS_GITHUB_RAW_URL];
 const LOCAL_TARGET_FILENAME = resolveBranchLocalFilename(TARGET_SCRIPT_FILENAME, branch);
 const LOCAL_SETTINGS_FILENAME = resolveBranchLocalFilename(SETTINGS_SCRIPT_FILENAME, branch);
 
@@ -53,8 +59,8 @@ const shouldSkipRemoteFetch = runsInWidget && hasLocalScript && !shouldFetchRemo
 
 if (!runsInWidget) {
   const [coreResult, settingsResult] = await Promise.allSettled([
-    fetchAndValidateScript(RAW_URL, REQUEST_TIMEOUT_SEC),
-    fetchAndValidateScript(SETTINGS_RAW_URL, REQUEST_TIMEOUT_SEC),
+    fetchScriptWithFallback(RAW_URLS, REQUEST_TIMEOUT_SEC),
+    fetchScriptWithFallback(SETTINGS_RAW_URLS, REQUEST_TIMEOUT_SEC),
   ]);
 
   if (coreResult.status === "fulfilled") {
@@ -77,7 +83,7 @@ if (!runsInWidget) {
 } else if (!shouldSkipRemoteFetch) {
   try {
     const timeoutSec = hasLocalScript ? WIDGET_REQUEST_TIMEOUT_SEC : REQUEST_TIMEOUT_SEC;
-    const remoteCode = await fetchAndValidateScript(RAW_URL, timeoutSec);
+    const remoteCode = await fetchScriptWithFallback(RAW_URLS, timeoutSec);
     updated = backupAndWriteScript(fm, scriptPath, backupPath, remoteCode);
     launcherState.activeBranch = branch;
     launcherState.lastSuccessAtByBranch[branch] = Date.now();
@@ -129,6 +135,14 @@ if (!runsInWidget && settingsUpdateError) {
   console.log(`设置模块更新失败，主脚本将继续使用本地缓存或自愈加载：${String(settingsUpdateError)}`);
 }
 
+function encodeBranchPath(branchName) {
+  return String(branchName || DEFAULT_BRANCH)
+    .split("/")
+    .filter(Boolean)
+    .map(seg => encodeURIComponent(seg))
+    .join("/");
+}
+
 function appendCacheBuster(url) {
   const sep = String(url || "").includes("?") ? "&" : "?";
   return `${url}${sep}_t=${Date.now()}`;
@@ -141,6 +155,25 @@ async function fetchAndValidateScript(url, timeoutSec) {
   const remoteCode = await req.loadString();
   validateRemoteScript(remoteCode, req.response);
   return remoteCode;
+}
+
+async function fetchScriptWithFallback(urls, timeoutSec) {
+  const list = Array.isArray(urls)
+    ? urls.filter((u, idx, arr) => Boolean(u) && arr.indexOf(u) === idx)
+    : [];
+  if (list.length === 0) {
+    throw new Error("未配置可用的远端脚本地址");
+  }
+  const errors = [];
+  for (const url of list) {
+    try {
+      return await fetchAndValidateScript(url, timeoutSec);
+    } catch (err) {
+      const reason = String((err && err.message) || err);
+      errors.push(`[${url}] ${reason}`);
+    }
+  }
+  throw new Error(`所有远端源均拉取失败：${errors.join("；")}`);
 }
 
 // 远端脚本校验：与 WeatherWidgetQWeather.js 的 validateRemoteSettingsCode 保持双侧同步。
@@ -186,9 +219,10 @@ async function executeScriptFile(targetPath) {
   const code = fm.readString(targetPath);
   // 将密钥参数透传给主脚本（主脚本按 args.widgetParameter 读取）
   args.widgetParameter = forwardedParam;
-  // 向主脚本注入当前拉取分支、仓库地址与本地设置模块文件名，用于分支级调试与按分支隔离加载。
+  // 向主脚本注入当前拉取分支、主/兜底仓库地址与本地设置模块文件名，用于分支级调试与按分支隔离加载。
   globalThis.__WEATHER_LAUNCH_BRANCH__ = branch;
   globalThis.__WEATHER_LAUNCH_REPO__ = GITEE_REPO;
+  globalThis.__WEATHER_LAUNCH_FALLBACK_RAW_BASE__ = GITHUB_RAW_BASE;
   globalThis.__WEATHER_SETTINGS_FILENAME__ = LOCAL_SETTINGS_FILENAME;
   // 先清理旧的 Promise 句柄，再等待主脚本异步 main() 完成，避免脚本提前退出。
   globalThis.__WEATHER_MAIN_PROMISE__ = null;

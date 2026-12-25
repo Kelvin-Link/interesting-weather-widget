@@ -4667,6 +4667,7 @@ async function presentWidgetPreview(widget, family) {
 const SETTINGS_MODULE_FILENAME = "WeatherWidgetSettings.js";
 const SETTINGS_MODULE_API_VERSION = 1;
 const SETTINGS_GITEE_REPO = "https://gitee.com/cestlavie_lkr/scriptable_weather_widget_public";
+const SETTINGS_GITHUB_RAW_BASE = "https://raw.githubusercontent.com/Kelvin-Link/interesting-weather-widget";
 const SETTINGS_MIN_SCRIPT_LENGTH = 200;
 const SETTINGS_REMOTE_TIMEOUT_SEC = 12;
 
@@ -4880,13 +4881,62 @@ function loadSettingsModuleSync({ allowNodeRequire = true, allowImportModule = t
     return { status: "missing", rawMod: null, source: "none", error: new Error("未找到本地设置模块") };
 }
 
-function resolveSettingsRemoteUrl() {
+function encodeSettingsBranchPath(branchName) {
+    return String(branchName || "main")
+        .split("/")
+        .filter(Boolean)
+        .map(seg => encodeURIComponent(seg))
+        .join("/");
+}
+
+function buildSettingsRawUrlFromBase(rawBase, branch, filename = SETTINGS_MODULE_FILENAME) {
+    const base = String(rawBase || "").trim().replace(/\/+$/, "");
+    if (!base) return "";
+    const encodedBranch = encodeSettingsBranchPath(branch);
+    if (/^https?:\/\/raw\.githubusercontent\.com\//i.test(base)) {
+        return `${base}/${encodedBranch}/${filename}`;
+    }
+    const ghMatch = base.match(/^https?:\/\/(?:www\.)?github\.com\/([^/]+)\/([^/?#]+?)(?:\.git)?$/i);
+    if (ghMatch) {
+        return `https://raw.githubusercontent.com/${ghMatch[1]}/${ghMatch[2]}/${encodedBranch}/${filename}`;
+    }
+    if (/\/raw$/i.test(base)) {
+        return `${base}/${encodedBranch}/${filename}`;
+    }
+    return `${base}/raw/${encodedBranch}/${filename}`;
+}
+
+function resolveSettingsRemoteUrls() {
     const branch = getRuntimeBranchName() || "main";
-    const rawRepo = typeof globalThis.__WEATHER_LAUNCH_REPO__ === "string"
+    const injectedRepo = typeof globalThis.__WEATHER_LAUNCH_REPO__ === "string"
         ? globalThis.__WEATHER_LAUNCH_REPO__.trim().replace(/\/+$/, "")
         : "";
-    const repo = rawRepo || SETTINGS_GITEE_REPO;
-    return `${repo}/raw/${encodeURIComponent(branch)}/${SETTINGS_MODULE_FILENAME}`;
+    const injectedFallbackBase = typeof globalThis.__WEATHER_LAUNCH_FALLBACK_RAW_BASE__ === "string"
+        ? globalThis.__WEATHER_LAUNCH_FALLBACK_RAW_BASE__.trim().replace(/\/+$/, "")
+        : "";
+
+    const candidates = [];
+    const pushUnique = (url) => {
+        if (url && !candidates.includes(url)) {
+            candidates.push(url);
+        }
+    };
+
+    if (injectedRepo) {
+        pushUnique(buildSettingsRawUrlFromBase(injectedRepo, branch, SETTINGS_MODULE_FILENAME));
+    }
+    pushUnique(buildSettingsRawUrlFromBase(SETTINGS_GITEE_REPO, branch, SETTINGS_MODULE_FILENAME));
+    if (injectedFallbackBase) {
+        pushUnique(buildSettingsRawUrlFromBase(injectedFallbackBase, branch, SETTINGS_MODULE_FILENAME));
+    }
+    pushUnique(buildSettingsRawUrlFromBase(SETTINGS_GITHUB_RAW_BASE, branch, SETTINGS_MODULE_FILENAME));
+
+    return candidates;
+}
+
+function resolveSettingsRemoteUrl() {
+    const urls = resolveSettingsRemoteUrls();
+    return urls[0] || "";
 }
 
 function appendCacheBuster(url) {
@@ -4898,12 +4948,33 @@ async function downloadSettingsModuleFallback() {
     if (typeof Request === "undefined") {
         throw new Error("当前环境不支持网络下载设置模块");
     }
-    const url = resolveSettingsRemoteUrl();
-    const req = new Request(appendCacheBuster(url));
-    req.headers = { "Cache-Control": "no-cache" };
-    req.timeoutInterval = SETTINGS_REMOTE_TIMEOUT_SEC;
-    const remoteCode = await req.loadString();
-    const validatedMod = validateRemoteSettingsCode(remoteCode, req.response);
+    const urls = resolveSettingsRemoteUrls();
+    if (urls.length === 0) {
+        throw new Error("未配置可用的设置模块远端地址");
+    }
+    const errors = [];
+    let remoteCode = null;
+    let validatedMod = null;
+
+    for (const url of urls) {
+        try {
+            const req = new Request(appendCacheBuster(url));
+            req.headers = { "Cache-Control": "no-cache" };
+            req.timeoutInterval = SETTINGS_REMOTE_TIMEOUT_SEC;
+            const code = await req.loadString();
+            const mod = validateRemoteSettingsCode(code, req.response);
+            remoteCode = code;
+            validatedMod = mod;
+            break;
+        } catch (err) {
+            const reason = String((err && err.message) || err);
+            errors.push(`[${url}] ${reason}`);
+        }
+    }
+
+    if (!validatedMod || remoteCode === null) {
+        throw new Error(`设置模块所有远端源均下载失败：${errors.join("；")}`);
+    }
 
     const paths = resolveSettingsModulePaths();
     if (paths) {
@@ -5417,7 +5488,12 @@ const EXPORTED_API = {
     buildSettingsWebViewHtml,
     SETTINGS_MODULE_API_VERSION,
     SETTINGS_MODULE_FILENAME,
+    SETTINGS_GITEE_REPO,
+    SETTINGS_GITHUB_RAW_BASE,
     getLocalSettingsModuleFilename,
+    resolveSettingsRemoteUrl,
+    resolveSettingsRemoteUrls,
+    downloadSettingsModuleFallback,
     ensureSettingsModule,
     presentSettingsUnavailableFallback,
     buildFatalFallbackWidget,
