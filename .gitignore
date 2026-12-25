@@ -2,4 +2,9 @@
 .gtask/
 .claude/
 docs/
+refer/
+.vscode/
+.idea/
 *.docx
+*.bak
+*.log
