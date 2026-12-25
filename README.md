@@ -2,6 +2,8 @@
 
 <h1>Interesting Weather</h1>
 
+<p><strong>简体中文</strong> · <a href="./README.en.md">English</a></p>
+
 <p>免费开源的 iOS Scriptable 极简天气小组件 · 温润纸纹 · 13 套主题 · 16 种自绘矢量图标</p>
 
 <p>
