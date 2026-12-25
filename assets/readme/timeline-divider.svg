@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 10" width="100%" height="10" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="timeline24h" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#B77712"/>
+      <stop offset="18%" stop-color="#8E4E00"/>
+      <stop offset="30%" stop-color="#39AEE8"/>
+      <stop offset="42%" stop-color="#39AEE8"/>
+      <stop offset="54%" stop-color="#393939"/>
+      <stop offset="68%" stop-color="#1E160E"/>
+      <stop offset="82%" stop-color="#393939"/>
+      <stop offset="100%" stop-color="#B77712"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="1200" height="10" rx="5" ry="5" fill="url(#timeline24h)"/>
+</svg>

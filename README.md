@@ -1,131 +1,129 @@
-# Interesting Weather
+<div align="center">
 
-基于 **iOS Scriptable** 与 **和风天气（QWeather）** 打造的极简高颜值桌面天气小组件。
+<h1>Interesting Weather</h1>
 
-- **GitHub 仓库**：https://github.com/Kelvin-Link/interesting-weather-widget
-- **Gitee 镜像**：https://gitee.com/cestlavie_lkr/scriptable_weather_widget_public
-- **图文配置教程（飞书文档）**：https://ecnrbvyercf4.feishu.cn/wiki/QslZwUUe9iYkqDkHnrJcPuJBnud
-- **开源协议**：[CC BY-NC-SA 4.0](./LICENSE)（免费开源，允许个人学习、使用与相同方式免费分享，**严禁任何形式的商业用途、二次出售或倒卖**）
+<p>免费开源的 iOS Scriptable 极简天气小组件 · 温润纸纹 · 13 套主题 · 16 种自绘矢量图标</p>
 
----
+<p>
+  <a href="./LICENSE"><kbd>License · CC BY-NC-SA 4.0</kbd></a>
+  <kbd>免费开源 · 严禁倒卖</kbd>
+  <kbd>Platform · iOS / iPadOS / macOS</kbd>
+  <kbd>Engine · Scriptable + QWeather</kbd>
+  <kbd>Source · Gitee + GitHub 双源</kbd>
+</p>
 
-## 核心特性
+<p>
+  <a href="#quickstart">快速开始</a> ·
+  <a href="https://ecnrbvyercf4.feishu.cn/wiki/QslZwUUe9iYkqDkHnrJcPuJBnud">飞书图文教程 ↗</a> ·
+  <a href="#modes">模式与主题</a> ·
+  <a href="#recipes">桌搭抄作业</a> ·
+  <a href="https://gitee.com/cestlavie_lkr/scriptable_weather_widget_public">Gitee 镜像</a>
+</p>
 
-- **全尺寸适配与中号双模式**
-  - 完整适配 `small`（小号）、`medium`（中号）、`large`（大号）及 iPad `extraLarge`（超大号），基于设备屏幕实时动态计算布局。
-  - 中号小组件内置 **今日概览（`overview`）** 与 **7 日预报（`daily`）** 双模式，支持在设置页全局切换，也支持通过单个小组件参数独立覆盖。
-- **13 套精选主题 + 自定义背景色 + 纸纹质感**
-  - 内置 13 套精选浅色 / 深色主题：暖阳黄、丹顶鹤、宣纸墨韵、极简雾灰、青岚抹茶、北欧冰雾、暮樱烟粉、落日陶土、微醺酒红、焙茶摩卡、松烟黛绿、深海藏青、深灰夜色。
-  - 浅色槽位与深色槽位均可独立指定预设或自定义 `#RRGGBB` 背景色（自动计算高对比度文字与时间轴配色），支持「跟随系统 / 始终浅色 / 始终深色」外观模式。
-  - 内置 `v5` 细腻哑光纸张颗粒纹理引擎（可选开关，按主题与尺寸本地缓存并自动清理旧版缓存）。
-- **16 种自绘矢量天气图标与 24 小时时间轴**
-  - 纯几何代码绘制 16 种天气状态图标（晴、晴间多云、多云、阴、小雨、雨、大雨、雷阵雨、雷雨冰雹、雨夹雪、小雪、雪、大雪、雾、霾、大风），不依赖外链图标资源。
-  - 24 小时逐时温度趋势条结合真实日出/日落时间渲染昼夜渐变与降水高亮，支持最高/最低温极值防重叠标注。
-- **离线 WebView 可视化设置菜单**
-  - 在 Scriptable 内运行脚本（或点击桌面小组件）即可打开离线卡片式设置页，支持小 / 中 / 大号实时预览、模拟系统深浅色切换及全尺寸原生预览。
-  - WebView 不可用或加载异常时，自动降级为原生 `UITable` 设置菜单，确保随时可配置。
-- **iOS Keychain 安全本地凭据管理**
-  - 和风专属 API Host（`*.qweatherapi.com`）与 API Key / JWT Token 均保存于本机 iOS Keychain，一次配置后所有尺寸小组件共享，无需在桌面小组件 `Parameter` 中明文暴露密钥。
-  - 内置「测试并保存」连通性探测，自动识别旧公共域名并给出清晰错误诊断。
-- **智能启动器防变砖架构**
-  - 桌面小组件刷新时采用 **24 小时节流本地秒开**（超 24h 静默检查主脚本更新，5s 短超时、失败后 1h 冷却），且桌面刷新全程零触碰设置模块。
-  - App 内运行时并行同步主脚本与设置模块，支持 **Gitee 主源 + GitHub Raw 兜底更新**、脚本语法预检与 `.bak` 异常自动回滚，并支持分支级本地脚本与配置文件隔离。
-- **实用细节打磨**
-  - 定位显示支持 **区/县** 或 **市** 粒度切换，并提供地名后缀（市 / 区 / 县）显示开关。
-  - 支持 **℃ / ℉** 温度单位一键切换。
-  - 支持 **20 分钟智能缓存** 与 **整点小时缓存** 双缓存策略。
-  - 内置 **Mac 桌面适配**（iPhone Continuity 连续互通小组件安全宽度模式），避免在 macOS 桌面展示时发生切边。
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/hero-dark.webp">
+  <source media="(prefers-color-scheme: light)" srcset="./assets/readme/hero-light.webp">
+  <img alt="Interesting Weather 极简天气小组件预览" src="./assets/readme/hero-light.webp" width="100%">
+</picture>
 
----
+<p><em>💡 试试切换 GitHub 的浅色 / 深色外观——装上后，你的 iPhone 桌面每天日落时也会这样安静换装。</em></p>
 
-## 快速开始
+</div>
 
-> **推荐阅读图文版详细教程**：如果你是第一次配置和风天气或 Scriptable，建议直接对照飞书图文教程一步步操作：
-> [和风天气 API 注册与小组件配置图文教程](https://ecnrbvyercf4.feishu.cn/wiki/QslZwUUe9iYkqDkHnrJcPuJBnud)
+<p align="center"><img src="./assets/readme/timeline-divider.svg" alt="" width="100%" height="8"></p>
 
-### 前置条件
+## 🧱 依赖于什么：3 件免费装备即可开玩
 
-1. 在 iPhone / iPad 上安装免费应用 **Scriptable**（App Store 搜索 `Scriptable`）。
-2. 注册免费的 [和风天气开发者账号](https://console.qweather.com)（免费订阅每日提供充足调用额度，个人日常使用完全足够）。
+零服务器、零订阅费、无需越狱自签，本机 iOS Keychain 加密保存凭据。
 
-### 步骤 1：获取和风专属 API Host 与 API Key
+![3 件免费装备依赖图](./assets/readme/dependencies.webp)
 
-1. 登录 [和风天气控制台](https://console.qweather.com)，进入 **「设置 → 开发者信息」**，复制你的专属 **API Host**（格式为 `*.qweatherapi.com`）。
-   - **重要提示**：和风天气已停用旧公共域名（如 `devapi.qweather.com`、`api.qweather.com`），请务必使用控制台分配的专属 `*.qweatherapi.com` 域名。
-2. 进入 **「项目管理」**，创建或进入你的项目，点击 **「创建凭据」**，认证方式选择 **API KEY**。
-   - 建议在 API 限制中勾选 **「天气预报」**，并按需勾选 **`GeoAPI`**（用于更精准的中文区县/城市地名解析）。
-3. 复制生成的 **API Key** 备用（如需使用 JWT 认证，亦可准备对应 JWT Token）。
+运行容器：[Scriptable（App Store 免费）](https://apps.apple.com/app/scriptable/id1405459188) · 天气数据：[和风天气控制台（免费额度）](https://console.qweather.com) · 双源镜像：[GitHub](https://github.com/Kelvin-Link/interesting-weather-widget) / [Gitee](https://gitee.com/cestlavie_lkr/scriptable_weather_widget_public)
 
-### 步骤 2：在 Scriptable 中安装启动器
+<p align="center"><img src="./assets/readme/timeline-divider.svg" alt="" width="100%" height="8"></p>
 
-1. 打开本仓库中的 [`QWeatherLauncher.js`](./QWeatherLauncher.js)，复制全部代码内容。
-2. 打开 Scriptable App，点击右上角 **`+`** 新建脚本，粘贴代码后点击顶部标题重命名（例如 `Interesting Weather`）。
-3. 首次在 Scriptable 内点击运行该脚本时，启动器会自动从远端拉取主脚本 `WeatherWidgetQWeather.js` 与设置模块 `WeatherWidgetSettings.js` 并缓存到本地。
+<a id="modes"></a>
 
-### 步骤 3：在可视化设置菜单中填入凭据
+## 🎨 有哪些模式与外观
 
-1. 在 Scriptable 内运行刚才创建的启动器脚本，进入离线可视化设置页面。
-2. 在顶部的 **「和风天气配置」** 卡片中，依次粘贴步骤 1 获取的 **API Host** 与 **API Key**（粘贴 `eyJ...` 格式内容时会自动切换为 JWT Token 模式）。
-3. 点击 **「测试并保存」**。验证通过后，凭据将自动写入本机 iOS Keychain，页面顶部的实时预览区会立即切换为你当前位置的真实天气。
-4. 按个人喜好调整主题、纸感纹理、中尺寸显示模式、温度单位与定位粒度后，点击底部 **「完成」**（或 **「保存更改」**）。
+完整适配小 / 中 / 大 / iPad 超大号与 Mac 连续互通，中号支持「今日概览」与「7 日预报」双模式自由组合。
 
-### 步骤 4：添加到手机桌面
+![全尺寸布局、中号双模式、纸纹微距与 16 种矢量图标](./assets/readme/modes-bento.webp)
 
-1. 长按主屏幕空白处进入编辑模式，点击左上角 **`+`**，搜索并选择 **Scriptable**。
-2. 选择你喜欢的尺寸（小号 / 中号 / 大号 / iPad 超大号），点击 **「添加小组件」**。
-3. 长按刚添加的小组件 → 点击 **「编辑小组件」**：
-   - **Script**：选择刚才新建的脚本（如 `Interesting Weather`）
-   - **When Interacting**：设为 **`Run Script`**（推荐，设置后轻点桌面小组件即可直接打开可视化设置页）
-   - **Parameter**：**留空即可**（普通用户无需填写任何参数）
+![13 套主题 Pantone 色票与离线 WebView 可视化设置页](./assets/readme/themes-static.webp)
 
----
+<a id="recipes"></a>
 
-## 小组件参数说明（进阶用法）
+### ✨ 桌搭抄作业
 
-长按桌面小组件 → **编辑小组件** → **`Parameter`**，可按需填入以下参数对单个小组件进行独立覆盖：
+| 桌搭人格 | 浅色 / 深色槽位 | 尺寸与模式组合 | 关键设置 / 参数 |
+| :--- | :--- | :--- | :--- |
+| **☀️ 效率双屏党** | 暖阳黄 / 深灰夜色 | 上中号今日概览 + 下中号 7 日预报 | 下方小组件 `Parameter` 填 `daily` |
+| **📜 日系纸感控** | 宣纸墨韵 / 焙茶摩卡 | 大号一屏看全周 | 开启 **v5 纸纹** + 隐藏地名后缀 |
+| **💻 Mac 桌搭党** | 青岚抹茶 / 松烟黛绿 | iPhone 连续互通至 macOS 桌面 | 开启 **Mac 安全宽度适配** |
+
+<p align="center"><img src="./assets/readme/timeline-divider.svg" alt="" width="100%" height="8"></p>
+
+<a id="quickstart"></a>
+
+## 🚀 怎么使用（3 分钟上手）
+
+> [!TIP]
+> 第一次配置和风天气或 Scriptable？直接对照保姆级图文教程一步步操作最省心：
+> **[📖 打开飞书图文保姆级教程：和风天气 API 注册与小组件配置 ↗](https://ecnrbvyercf4.feishu.cn/wiki/QslZwUUe9iYkqDkHnrJcPuJBnud)**
+
+![4 步快速上手流程](./assets/readme/quickstart.webp)
+
+1. **获取和风专属凭据**：登录 [和风天气控制台](https://console.qweather.com) 复制专属 **`*.qweatherapi.com`** API Host（勿用已停用的旧公共域名），在项目中创建 **API KEY**（建议勾选天气预报与 `GeoAPI`）。
+2. **安装轻量启动器**：在 App Store 安装免费应用 [Scriptable](https://apps.apple.com/app/scriptable/id1405459188)，新建脚本并粘贴 [`QWeatherLauncher.js`](./QWeatherLauncher.js) 全部代码，首次运行自动拉取渲染与设置模块。
+3. **可视化测试并保存**：运行脚本打开离线设置页，填入 API Host 与 API Key（粘贴 `eyJ...` 自动识别为 JWT）后点击 **「测试并保存」**，自动写入本机 iOS Keychain。
+4. **添加到主屏幕**：添加任意尺寸 Scriptable 小组件并编辑——`Script` 选新建脚本，**`When Interacting = Run Script`**（轻点即可唤出设置页），**`Parameter` 留空**。
+
+<details>
+<summary>🎛️ 进阶用法：单个小组件 Parameter 参数速查表（点击展开）</summary>
+
+长按桌面小组件 → **编辑小组件** → **`Parameter`**，可对单个小组件进行独立覆盖：
 
 | `Parameter` 示例 | 作用说明 |
-| --- | --- |
+| :--- | :--- |
 | *(留空)* | **推荐默认**。使用 `main` 分支，读取本机 Keychain 凭据与设置页全局配置。 |
-| `daily` | 仅对当前中号小组件生效，覆盖为 **7 日预报模式**（可在桌面同时放置两个中号组件，分别显示今日概览与 7 日预报）。 |
+| `daily` | 仅对当前中号小组件生效，覆盖为 **7 日预报模式**（同屏可放两个中号组件分别看今日与全周）。 |
 | `overview` | 仅对当前中号小组件生效，覆盖为 **今日概览模式**（当前天气 + 24 小时时间轴）。 |
 | `dev` 或 `branch=dev` | 切换至指定分支（如测试分支 `dev`），自动与 `main` 分支隔离本地脚本与配置文件。 |
 | `branch=dev;mode=daily` | 键值组合写法（支持 `;`、`&`、`,` 分隔），同时指定拉取分支与中号显示模式。 |
-| `host,key` / `host,key,token` / `branch\|\|payload` | **老用户凭据参数兼容模式**（亦支持 `host=...;key=...` 与 JSON 格式）。注意：参数中显式填写的凭据**优先级高于本机 Keychain**，建议通过设置页保存至 Keychain 后清空 `Parameter`。 |
+| `host,key` / `host,key,token` / `branch\|\|payload` | **老用户凭据参数兼容模式**（亦支持 `host=...;key=...` 与 JSON）。显式凭据优先级高于本机 Keychain，建议迁移后清空。 |
 
----
+</details>
 
-## 项目结构
+<details>
+<summary>🏗️ 给开发者：三文件解耦与防变砖架构说明（点击展开）</summary>
 
-本项目采用 **「轻量启动器 + 核心渲染引擎 + 按需加载设置模块」** 的三文件解耦架构，桌面小组件刷新时仅执行核心渲染路径，兼顾秒开性能与可维护性：
+本项目采用 **「轻量启动器 + 核心渲染引擎 + 按需加载设置模块」** 三文件解耦架构，桌面小组件刷新时仅执行核心渲染路径，全程零触碰设置模块：
 
 ```text
 .
 ├── QWeatherLauncher.js        # 轻量启动器（用户只需在 Scriptable 中安装此文件）
-├── WeatherWidgetQWeather.js   # 核心渲染引擎（桌面态仅运行此文件，零触碰设置模块）
-├── WeatherWidgetSettings.js   # 独立设置模块（仅在 App 交互态按需加载）
+├── WeatherWidgetQWeather.js   # 核心渲染引擎（桌面态仅运行此文件，24h 节流秒开）
+├── WeatherWidgetSettings.js   # 独立设置模块（仅在 App 交互态按需加载，异常降级 UITable）
 ├── LICENSE                    # CC BY-NC-SA 4.0 开源许可协议
 └── README.md                  # 项目说明文档
 ```
 
-- **`QWeatherLauncher.js`**：负责解析小组件 `Parameter`、执行桌面态 24 小时节流与 App 态双文件并行同步（支持 Gitee 主源 + GitHub Raw 兜底）、远端脚本合法性与语法预检、`.bak` 自动回滚以及分支级本地文件隔离。
-- **`WeatherWidgetQWeather.js`**：负责和风天气实时/逐时/7日与 GeoAPI 并发请求、多维缓存与弱网降级、iOS Keychain 凭据读写与连通性探测、13 套主题与自定义对比度配色、v5 纸纹背景渲染、16 种矢量天气图标、24 小时时间轴及全尺寸小组件绘制。
-- **`WeatherWidgetSettings.js`**：通过单向依赖注入挂载的独立设置模块，提供离线 WebView 现代卡片式设置界面与实时预览、和风凭据配置向导、缓存清理与诊断，以及异常时的原生 `UITable` 自动降级。
+- **`QWeatherLauncher.js`**：解析 `Parameter`、桌面态 24h 节流与 App 态双文件并行同步（Gitee 主源 + GitHub Raw 兜底）、远端语法预检、`.bak` 自动回滚及分支级本地隔离。
+- **`WeatherWidgetQWeather.js`**：和风实时/逐时/7 日与 GeoAPI 并发请求、多维缓存与弱网降级、Keychain 凭据管理、13 套主题与自定义对比度、v5 纸纹、16 种矢量图标与全尺寸绘制。
+- **`WeatherWidgetSettings.js`**：单向依赖注入的独立设置模块，提供离线 WebView 实时预览设置页、凭据连通性向导、缓存清理与异常原生 `UITable` 降级。
 
----
+</details>
 
-## 开源协议与免责声明
-
-### 开源协议
-
-本项目采用 **[Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)](./LICENSE)** 许可协议开源。
-
-- 你可以自由地学习、使用、修改本项目，并在保留原作者署名、说明修改内容及采用相同协议的前提下免费分享。
-- **严禁将本项目（含修改衍生版本）用于任何形式的商业用途、付费打包、二次出售或倒卖**。
-
-### 免责声明
+<details>
+<summary>📜 完整免责声明（点击展开）</summary>
 
 1. 本项目按“现状”（AS IS）免费提供，仅供学习交流与个人日常使用，不提供任何明示或暗示的适用性、持续可用性或准确性保证。
 2. 天气与地理数据来源于第三方服务（和风天气 QWeather），因第三方接口政策调整、额度限制、网络波动、定位偏差或系统环境差异导致的数据异常、组件无法刷新或其他直接/间接损失，作者不承担任何责任；使用本项目即表示你已知晓并自行承担相关风险。
 3. 请妥善保管个人和风天气 API Host 与 API Key / JWT Token，切勿在公开截图或公开仓库中泄露个人凭据。
 4. 如有侵权或合规问题，请通过仓库 Issue 联系处理；作者保留随时调整或终止项目维护的权利。
+
+</details>
+
+> [!CAUTION]
+> 本项目采用 **[CC BY-NC-SA 4.0](./LICENSE)** 免费开源，允许个人学习、使用与相同方式免费分享，**严禁任何形式的商业用途、付费打包、二次出售或倒卖**。
