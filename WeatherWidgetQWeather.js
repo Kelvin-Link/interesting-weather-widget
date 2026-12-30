@@ -1158,11 +1158,42 @@ function extractParamCredentials(rawParam) {
     };
 }
 
-function translateQWeatherCredentialError({ statusCode, apiCode, host, error } = {}) {
-    const codeStr = String(apiCode || statusCode || "").trim();
+function extractQWeatherErrorInfo(raw, req) {
+    const httpStatus = req && req.response && typeof req.response.statusCode === "number"
+        ? String(req.response.statusCode)
+        : "";
+    const errObj = raw && raw.error && typeof raw.error === "object" ? raw.error : null;
+    const errStatus = errObj && errObj.status != null ? String(errObj.status).trim() : "";
+    const apiCode = raw && raw.code != null ? String(raw.code).trim() : "";
+    const nonOkApiCode = apiCode && apiCode !== "200" ? apiCode : "";
+    const status = errStatus || nonOkApiCode || (httpStatus && httpStatus !== "200" ? httpStatus : "");
+    return {
+        status,
+        httpStatus,
+        type: errObj && errObj.type ? String(errObj.type).trim() : "",
+        title: errObj && errObj.title ? String(errObj.title).trim() : "",
+        detail: errObj && errObj.detail ? String(errObj.detail).trim() : "",
+    };
+}
+
+function translateQWeatherCredentialError({
+    statusCode,
+    apiCode,
+    host,
+    error,
+    errorType = "",
+    errorTitle = "",
+    errorDetail = "",
+} = {}) {
+    const qwErr = error && error.qweatherError && typeof error.qweatherError === "object"
+        ? error.qweatherError
+        : {};
+    const codeStr = String(apiCode || qwErr.status || statusCode || "").trim();
     const errMsg = String((error && error.message) || error || "");
     const normHost = normalizeApiHost(String(host || ""));
     const legacy = isLegacyPublicHost(normHost);
+    const typeHint = `${String(errorType || qwErr.type || "")} ${String(errorTitle || qwErr.title || "")}`.toLowerCase();
+    const detailHint = String(errorDetail || qwErr.detail || "").trim();
 
     if (legacy && (codeStr === "401" || codeStr === "403" || codeStr === "404" || /timeout|timed out|network|connect|cannot find host/i.test(errMsg))) {
         return "检测到旧公共域名（devapi.qweather.com / api.qweather.com）不可用，和风已停用旧公共域名，请改用控制台专属 *.qweatherapi.com 域名。";
@@ -1171,16 +1202,39 @@ function translateQWeatherCredentialError({ statusCode, apiCode, host, error } =
         return "认证失败（401）：API Key 或 JWT Token 无效，或认证模式不匹配（请检查是否误将 JWT 填到 API Key）。";
     }
     if (codeStr === "403") {
-        return "无权限访问（403）：项目可能未启用免费天气 API，或 API Host 与 Key 不属于同一项目。";
+        if (/invalid[-_\s]?host/.test(typeHint)) {
+            return "API Host 不匹配（403）：请前往和风控制台「设置 → 开发者信息」核对专属 *.qweatherapi.com 域名。";
+        }
+        if (/security[-_\s]?restriction/.test(typeHint)) {
+            return "请求被安全限制拦截（403）：请检查控制台凭据的「API 限制」是否勾选「天气预报」，且「应用限制」保持「不限制」。";
+        }
+        if (/no[-_\s]?credit/.test(typeHint)) {
+            return "账户无可用额度（403）：请前往和风控制台检查按量计费状态与可用额度。";
+        }
+        if (/overdue/.test(typeHint)) {
+            return "账户存在逾期账单（403）：请前往和风控制台结清账单后再试。";
+        }
+        if (/account[-_\s]?suspension/.test(typeHint)) {
+            return "和风账号已被冻结（403）：请登录和风控制台查看账号状态。";
+        }
+        if (/deprecated/.test(typeHint)) {
+            return "接口版本已停用（403）：当前请求的旧版 API 已下线，请更新小组件脚本至最新版本。";
+        }
+        return "无权限访问（403）：请检查控制台凭据的「API 限制」是否勾选「天气预报」，以及 API Host 与 Key 是否属于同一账号。";
     }
     if (codeStr === "402") {
-        return "额度已耗尽或账户欠费（402）：当日免费调用额度已用完，请前往和风控制台查看额度。";
+        return "额度已耗尽或账户欠费（402）：免费调用额度已用完或账户欠费，请前往和风控制台查看。";
     }
     if (codeStr === "429") {
         return "请求过于频繁（429）：触发限流保护，请稍后再试。";
     }
     if (codeStr === "404") {
         return "接口地址不存在（404）：通常是 API Host 填写有误或残留多余路径，请核对控制台专属域名。";
+    }
+    if (codeStr === "400") {
+        return detailHint
+            ? `请求参数异常（400）：${detailHint}`
+            : "请求参数异常（400）：请检查定位坐标或 API Host 后重试。";
     }
     if (legacy) {
         return "当前使用的是旧公共域名，和风已逐步停用旧域名，建议更换为控制台专属 *.qweatherapi.com 域名。";
@@ -1226,8 +1280,8 @@ async function probeQWeatherCredentials({ apiHost, apiKey = "", jwtToken = "", a
         };
     }
 
-    const suffix = mode === "token" ? "" : `&key=${encodeURIComponent(key)}`;
-    const probeUrl = "https:" + "//" + host + `/v7/weather/now?location=101010100&lang=zh-hans&unit=m${suffix}`;
+    // 使用天气预报 API v1（北京坐标 39.90/116.41）探测凭据连通性，统一仅通过 Header 鉴权。
+    const probeUrl = "https:" + "//" + host + "/weather/v1/current/39.90/116.41?lang=zh-hans";
     const req = createQWeatherRequest(probeUrl, mode === "token" ? token : "", mode === "token" ? "" : key);
     req.timeoutInterval = 10;
 
@@ -1236,8 +1290,14 @@ async function probeQWeatherCredentials({ apiHost, apiKey = "", jwtToken = "", a
         const statusCode = req.response && typeof req.response.statusCode === "number"
             ? req.response.statusCode
             : null;
-        const apiCode = raw && raw.code ? String(raw.code) : "";
-        if (raw && apiCode === "200" && raw.now) {
+        const errInfo = extractQWeatherErrorInfo(raw, req);
+        const isHttpOk = statusCode === null || statusCode === 200;
+        const hasValidCurrent = Boolean(
+            raw &&
+            !raw.error &&
+            Number.isFinite(extractTempValue(raw.temperature))
+        );
+        if (isHttpOk && hasValidCurrent) {
             return {
                 ok: true,
                 apiHost: host,
@@ -1247,12 +1307,19 @@ async function probeQWeatherCredentials({ apiHost, apiKey = "", jwtToken = "", a
                 isLegacyHost: isLegacyPublicHost(host),
             };
         }
-        const errorCode = apiCode || (statusCode ? String(statusCode) : "INVALID_RESPONSE");
+        const errorCode = errInfo.status || (statusCode ? String(statusCode) : "INVALID_RESPONSE");
         return {
             ok: false,
             errorCode,
-            message: translateQWeatherCredentialError({ statusCode, apiCode, host }),
-            detail: raw && raw.error && raw.error.detail ? String(raw.error.detail) : "",
+            message: translateQWeatherCredentialError({
+                statusCode,
+                apiCode: errInfo.status,
+                host,
+                errorType: errInfo.type,
+                errorTitle: errInfo.title,
+                errorDetail: errInfo.detail,
+            }),
+            detail: errInfo.detail || errInfo.title || "",
         };
     } catch (error) {
         const statusCode = req.response && typeof req.response.statusCode === "number"
@@ -1580,7 +1647,7 @@ async function presentCredentialSetup(error, options = {}) {
     } else {
         const step1 = hintWidget.addText(
             isInvalid
-                ? "1. 当前 API Key / Token 或 Host 鉴权失败（401/403）"
+                ? "1. 当前 API Host 或 API Key / Token 校验失败"
                 : "1. 点击本卡片进入 Scriptable 设置页"
         );
         step1.textColor = activeTheme.textSecondary;
@@ -3565,7 +3632,84 @@ async function getWeatherData(options = {}) {
     }
 }
 
-// 并发调用和风天气接口（now + 24h + 7d + 可选 GeoAPI）并转换为组件数据结构。
+function extractFiniteNumber(raw) {
+    if (raw === null || raw === undefined || typeof raw === "boolean") return NaN;
+    if (typeof raw === "string" && raw.trim() === "") return NaN;
+    const num = Number(raw);
+    return Number.isFinite(num) ? num : NaN;
+}
+
+function extractTempValue(obj) {
+    if (obj === null || obj === undefined) return NaN;
+    const raw = typeof obj === "object" ? obj.value : obj;
+    return extractFiniteNumber(raw);
+}
+
+// Weather API v1 风速默认返回 m/s（对象 { value, unit } 或无单位标量均按 m/s 处理），统一换算为 km/h 以兼容强风阈值（29 km/h ≈ 5 级风）。
+function convertQWeatherWindSpeedToKmh(speedObj) {
+    if (speedObj === null || speedObj === undefined) return NaN;
+    if (typeof speedObj === "object") {
+        const val = extractFiniteNumber(speedObj.value);
+        if (!Number.isFinite(val)) return NaN;
+        const unit = String(speedObj.unit || "m/s").trim().toLowerCase();
+        if (unit === "km/h" || unit === "kmh" || unit === "kph") return val;
+        if (unit === "mph") return val * 1.60934;
+        if (unit === "kt" || unit === "knot" || unit === "knots") return val * 1.852;
+        return val * 3.6;
+    }
+    const val = extractFiniteNumber(speedObj);
+    return Number.isFinite(val) ? val * 3.6 : NaN;
+}
+
+function formatCoordParam(val, min, max) {
+    const num = extractFiniteNumber(val);
+    if (!Number.isFinite(num) || num < min || num > max) return "";
+    const formatted = num.toFixed(2);
+    return formatted === "-0.00" ? "0.00" : formatted;
+}
+
+function resolveQWeatherV1Condition(entry) {
+    const src = entry && typeof entry === "object" ? entry : {};
+    const condObj = src.condition && typeof src.condition === "object" ? src.condition : {};
+    const windObj = src.wind && typeof src.wind === "object" ? src.wind : {};
+    return qweatherToCondition(
+        condObj.code,
+        condObj.text,
+        convertQWeatherWindSpeedToKmh(windObj.speed),
+        windObj.scale
+    );
+}
+
+function extractIsoLocalDate(str) {
+    if (typeof str !== "string") return "";
+    const trimmed = str.trim();
+    if (!trimmed) return "";
+    const parsed = parseIsoLocalTime(trimmed);
+    if (parsed) return parsed.date;
+    const m = trimmed.match(/^(\d{4}-\d{2}-\d{2})/);
+    return m ? m[1] : "";
+}
+
+function extractIsoLocalHHMM(str) {
+    if (typeof str !== "string") return "";
+    const trimmed = str.trim();
+    if (!trimmed) return "";
+    const parsed = parseIsoLocalTime(trimmed);
+    if (parsed) {
+        return `${String(parsed.hour).padStart(2, "0")}:${String(parsed.minute).padStart(2, "0")}`;
+    }
+    const hhmm = trimmed.match(/^(\d{1,2}):(\d{2})$/);
+    if (hhmm) {
+        const h = parseInt(hhmm[1], 10);
+        const m = parseInt(hhmm[2], 10);
+        if (h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+            return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+        }
+    }
+    return "";
+}
+
+// 并发调用和风天气 API v1（current + hourly 24h + daily 7d + 可选 GeoAPI）并转换为组件数据结构。
 async function fetchQWeatherData(resolvedLoc, options = {}) {
     const token = CONFIG.qweatherToken;
     const key = CONFIG.qweatherKey;
@@ -3592,53 +3736,81 @@ async function fetchQWeatherData(resolvedLoc, options = {}) {
 
     const location = resolvedLoc || await resolveLocation({ locationGranularity, showLocationSuffix });
     const { latitude, longitude, name } = location;
-    const locationParam = `${Number(longitude).toFixed(2)},${Number(latitude).toFixed(2)}`;
-    const base = `https://${host}/v7/weather`;
-    const common = `location=${encodeURIComponent(locationParam)}&lang=zh-hans&unit=m`;
-    const suffix = hasToken ? "" : `&key=${encodeURIComponent(key)}`;
+    const latParam = formatCoordParam(latitude, -90, 90);
+    const lonParam = formatCoordParam(longitude, -180, 180);
+    if (!latParam || !lonParam) {
+        throw new Error("定位坐标无效");
+    }
+    // 注意坐标顺序差异：Weather API v1 路径为 /{latitude}/{longitude}，GeoAPI 查询仍为 location=longitude,latitude。
+    const geoLocationParam = `${lonParam},${latParam}`;
+    const weatherBase = `https://${host}/weather/v1`;
+    const coordPath = `${encodeURIComponent(latParam)}/${encodeURIComponent(lonParam)}`;
+    const commonQuery = "lang=zh-hans&localTime=true";
     const geoEndpoint = resolveGeoEndpoint(host);
-    const geoUrl = `https://${geoEndpoint.host}${geoEndpoint.path}?location=${encodeURIComponent(locationParam)}&lang=zh-hans${suffix}`;
+    const geoUrl = `https://${geoEndpoint.host}${geoEndpoint.path}?location=${encodeURIComponent(geoLocationParam)}&lang=zh-hans`;
 
     const rawName = String(name || "").trim();
     const isFixedNamedLocation = !location.fromGPS && !location.fromLastLocation && Boolean(rawName) && rawName !== "当前位置";
-    const cachedGeoItem = isFixedNamedLocation ? null : readGeoCache(locationParam);
+    const cachedGeoItem = isFixedNamedLocation ? null : readGeoCache(geoLocationParam);
     const shouldFetchGeo = !isFixedNamedLocation && !cachedGeoItem;
 
-    const nowReq = createQWeatherRequest(`${base}/now?${common}${suffix}`, hasToken ? token : "", hasKey ? key : "");
-    const hourlyReq = createQWeatherRequest(`${base}/24h?${common}${suffix}`, hasToken ? token : "", hasKey ? key : "");
-    const dailyReq = createQWeatherRequest(`${base}/7d?${common}${suffix}`, hasToken ? token : "", hasKey ? key : "");
+    const legacyHost = isLegacyPublicHost(host);
+    const reqToken = hasToken ? token : "";
+    const reqKey = hasToken ? "" : (hasKey ? key : "");
+    const nowReq = createQWeatherRequest(`${weatherBase}/current/${coordPath}?${commonQuery}`, reqToken, reqKey);
+    const hourlyReq = createQWeatherRequest(`${weatherBase}/hourly/${coordPath}?hours=24&${commonQuery}`, reqToken, reqKey);
+    const dailyReq = createQWeatherRequest(`${weatherBase}/daily/${coordPath}?days=7&${commonQuery}`, reqToken, reqKey);
+
+    // 若 401/403 或旧域名 404 返回空体/HTML 导致 JSON 解析抛错，仍交由 checkApiResponse 统一升级为 fatalConfigError。
+    const loadWeatherJson = (req) => req.loadJSON().catch((err) => {
+        const status = req && req.response && typeof req.response.statusCode === "number"
+            ? String(req.response.statusCode)
+            : "";
+        if (status === "401" || status === "403" || (legacyHost && status === "404")) {
+            return { __loadError: err };
+        }
+        throw err;
+    });
 
     const [nowRaw, hourlyRaw, dailyRaw, geoRaw] = await Promise.all([
-        nowReq.loadJSON(),
-        hourlyReq.loadJSON(),
-        dailyReq.loadJSON(),
+        loadWeatherJson(nowReq),
+        loadWeatherJson(hourlyReq),
+        loadWeatherJson(dailyReq),
         shouldFetchGeo
-            ? createQWeatherRequest(geoUrl, hasToken ? token : "", hasKey ? key : "").loadJSON().catch(() => null)
+            ? createQWeatherRequest(geoUrl, reqToken, reqKey).loadJSON().catch(() => null)
             : Promise.resolve(null),
     ]);
 
     const checkApiResponse = (raw, req, label, checkField) => {
-        const httpStatus = req && req.response && typeof req.response.statusCode === "number"
-            ? String(req.response.statusCode)
-            : "";
-        const errStatus = raw && raw.error && raw.error.status != null
-            ? String(raw.error.status)
-            : "";
-        const code = raw && raw.code
-            ? String(raw.code)
-            : (errStatus || (httpStatus && httpStatus !== "200" ? httpStatus : "unknown"));
-        if (code === "401" || code === "403" || httpStatus === "401" || httpStatus === "403") {
-            const authCode = (code === "401" || code === "403") ? code : httpStatus;
-            throw fatalConfigError(`和风 ${label} 接口鉴权失败(code=${authCode})`);
+        const errInfo = extractQWeatherErrorInfo(raw, req);
+        const httpStatus = errInfo.httpStatus;
+        const code = errInfo.status || (httpStatus && httpStatus !== "200" ? httpStatus : "");
+        const isHttpError = Boolean(httpStatus && httpStatus !== "200");
+        const hasErrorPayload = Boolean(raw && (raw.error || raw.__loadError));
+        const isAuthCode = code === "401" || code === "403" || httpStatus === "401" || httpStatus === "403";
+        const isLegacyNotFound = legacyHost && (code === "404" || httpStatus === "404");
+
+        if (isAuthCode || isLegacyNotFound) {
+            const authCode = isAuthCode
+                ? ((code === "401" || code === "403") ? code : httpStatus)
+                : "404";
+            const err = fatalConfigError(`和风 ${label} 接口鉴权失败(code=${authCode})`);
+            err.qweatherError = {
+                status: authCode,
+                type: errInfo.type,
+                title: errInfo.title,
+                detail: errInfo.detail,
+            };
+            throw err;
         }
-        if (!raw || code !== "200" || !checkField(raw)) {
-            throw new Error(`和风 ${label} 接口不可用(code=${code})`);
+        if (!raw || isHttpError || hasErrorPayload || !checkField(raw)) {
+            throw new Error(`和风 ${label} 接口不可用(code=${code || "unknown"})`);
         }
     };
 
-    checkApiResponse(nowRaw, nowReq, "now", r => !!r.now);
-    checkApiResponse(hourlyRaw, hourlyReq, "24h", r => Array.isArray(r.hourly));
-    checkApiResponse(dailyRaw, dailyReq, "7d", r => Array.isArray(r.daily));
+    checkApiResponse(nowRaw, nowReq, "current", r => Number.isFinite(extractTempValue(r.temperature)));
+    checkApiResponse(hourlyRaw, hourlyReq, "hourly", r => Array.isArray(r.hours) && r.hours.length > 0);
+    checkApiResponse(dailyRaw, dailyReq, "daily", r => Array.isArray(r.days) && r.days.length > 0);
 
     let geoItem = cachedGeoItem;
     let geoName = "";
@@ -3650,7 +3822,7 @@ async function fetchQWeatherData(resolvedLoc, options = {}) {
         geoRaw.location.length > 0
     ) {
         geoItem = geoRaw.location[0];
-        writeGeoCache(locationParam, geoItem);
+        writeGeoCache(geoLocationParam, geoItem);
     }
     if (geoItem) {
         geoName = pickGeoLocationName(geoItem, locationGranularity);
@@ -3707,36 +3879,67 @@ async function fetchQWeatherData(resolvedLoc, options = {}) {
         });
     }
 
-    const now = nowRaw.now;
-    const hourlyList = hourlyRaw.hourly.slice(0, 24);
-    const dailyList = dailyRaw.daily.slice(0, 8);
+    const hourlyList = hourlyRaw.hours.slice(0, 24);
+    const dailyList = dailyRaw.days.slice(0, 8);
 
-    const currentTemp = Math.round(Number(now.temp));
-    const currentCondition = qweatherToCondition(now.icon, now.text, now.windSpeed, now.windScale);
-    const hourlyTemps = hourlyList.map(item => Math.round(Number(item.temp)));
-    const hourlyConds = hourlyList.map(item => qweatherToCondition(item.icon, item.text, item.windSpeed, item.windScale));
-    const hourlyTimes = hourlyList.map(item => (typeof item.fxTime === "string" ? item.fxTime : ""));
+    const currentTemp = Math.round(extractTempValue(nowRaw.temperature));
+    const nowCondObj = nowRaw.condition && typeof nowRaw.condition === "object" ? nowRaw.condition : {};
+    const currentCondition = resolveQWeatherV1Condition(nowRaw);
+
+    const hourlyTemps = hourlyList.map(item => {
+        const val = extractTempValue(item && item.temperature);
+        return Number.isFinite(val) ? Math.round(val) : currentTemp;
+    });
+    const hourlyConds = hourlyList.map(item => resolveQWeatherV1Condition(item));
+    const hourlyTimes = hourlyList.map(item => (item && typeof item.forecastTime === "string" ? item.forecastTime : ""));
     const firstParsed = parseIsoLocalTime(hourlyTimes[0]);
     const startHour = firstParsed ? firstParsed.hour : new Date().getHours();
 
-    const dailyData = dailyList.map((item, i) => ({
-        day: i === 0 ? "今天" : formatWeekday(item.fxDate),
-        fxDate: String(item.fxDate || ""),
-        sunrise: String(item.sunrise || ""),
-        sunset: String(item.sunset || ""),
-        cond: qweatherToCondition(item.iconDay, item.textDay, item.windSpeedDay, item.windScaleDay),
-        high: Math.round(Number(item.tempMax)),
-        low: Math.round(Number(item.tempMin)),
-    }));
+    const dailyData = dailyList.map((item, i) => {
+        const src = item && typeof item === "object" ? item : {};
+        const dayPart = (src.daytime && src.daytime.condition)
+            ? src.daytime
+            : ((src.nighttime && src.nighttime.condition) ? src.nighttime : (src.daytime || src.nighttime || {}));
+        const astroObj = src.astro && typeof src.astro === "object" ? src.astro : {};
+        const fxDate = extractIsoLocalDate(
+            src.forecastStartTime ||
+            (src.daytime && src.daytime.forecastStartTime) ||
+            (src.nighttime && src.nighttime.forecastStartTime) ||
+            astroObj.sunrise ||
+            astroObj.sunset
+        );
+        const topHigh = extractTempValue(src.temperatureMax);
+        const fallbackDayHigh = extractTempValue(dayPart && dayPart.temperatureMax);
+        const highVal = Number.isFinite(topHigh) ? topHigh : fallbackDayHigh;
+
+        const topLow = extractTempValue(src.temperatureMin);
+        const nightLow = extractTempValue(src.nighttime && src.nighttime.temperatureMin);
+        const dayLow = extractTempValue(dayPart && dayPart.temperatureMin);
+        const lowVal = Number.isFinite(topLow)
+            ? topLow
+            : (Number.isFinite(nightLow) ? nightLow : dayLow);
+
+        return {
+            day: i === 0 ? "今天" : formatWeekday(fxDate),
+            fxDate,
+            sunrise: extractIsoLocalHHMM(astroObj.sunrise),
+            sunset: extractIsoLocalHHMM(astroObj.sunset),
+            cond: resolveQWeatherV1Condition(dayPart),
+            high: Number.isFinite(highVal) ? Math.round(highVal) : NaN,
+            low: Number.isFinite(lowVal) ? Math.round(lowVal) : NaN,
+        };
+    });
 
     const fallbackHigh = hourlyTemps.length ? Math.max(...hourlyTemps) : currentTemp;
     const fallbackLow = hourlyTemps.length ? Math.min(...hourlyTemps) : currentTemp;
-    const todayHigh = dailyData.length ? dailyData[0].high : fallbackHigh;
-    const todayLow = dailyData.length ? dailyData[0].low : fallbackLow;
+    const todayHigh = dailyData.length && Number.isFinite(dailyData[0].high) ? dailyData[0].high : fallbackHigh;
+    const todayLow = dailyData.length && Number.isFinite(dailyData[0].low) ? dailyData[0].low : fallbackLow;
 
     return {
         location: String(finalName || CONFIG.location.name),
-        conditionText: now.text || conditionToZhByCond(currentCondition),
+        conditionText: (typeof nowCondObj.text === "string" && nowCondObj.text.trim())
+            ? nowCondObj.text.trim()
+            : conditionToZhByCond(currentCondition),
         currentTemp,
         high: todayHigh,
         low: todayLow,
@@ -4149,12 +4352,16 @@ function parseIsoLocalTime(isoStr) {
 
 function parseHHMM(hhmm) {
     if (typeof hhmm !== "string") return null;
-    const m = hhmm.trim().match(/^(\d{1,2}):(\d{2})$/);
-    if (!m) return null;
-    const hour = parseInt(m[1], 10);
-    const minute = parseInt(m[2], 10);
-    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
-    return hour * 60 + minute;
+    const trimmed = hhmm.trim();
+    const m = trimmed.match(/^(\d{1,2}):(\d{2})$/);
+    if (m) {
+        const hour = parseInt(m[1], 10);
+        const minute = parseInt(m[2], 10);
+        if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+        return hour * 60 + minute;
+    }
+    const parsedIso = parseIsoLocalTime(trimmed);
+    return parsedIso ? parsedIso.totalMinutes : null;
 }
 
 // 结合 daily[].sunrise / sunset 判断某小时槽位是否处于白天（跨日精确匹配）。
@@ -5208,11 +5415,17 @@ async function main() {
                         return hintWidget;
                     }
                     const codeMatch = String((error && error.message) || "").match(/code=(\d{3})/);
+                    const qwErr = error && error.qweatherError && typeof error.qweatherError === "object"
+                        ? error.qweatherError
+                        : {};
                     authStatus = "invalid";
                     authErrorMessage = translateQWeatherCredentialError({
-                        apiCode: codeMatch ? codeMatch[1] : "",
+                        apiCode: qwErr.status || (codeMatch ? codeMatch[1] : ""),
                         host: CONFIG.qweatherApiHost,
                         error,
+                        errorType: qwErr.type || "",
+                        errorTitle: qwErr.title || "",
+                        errorDetail: qwErr.detail || "",
                     });
                     onboardingMode = true;
                     rawData = prepareWeatherData(SAMPLE_DATA, "sample:onboarding_invalid");
@@ -5394,6 +5607,7 @@ const EXPORTED_API = {
     maskSecretForDisplay,
     buildCredentialState,
     resolveEffectiveCredentials,
+    extractQWeatherErrorInfo,
     translateQWeatherCredentialError,
     probeQWeatherCredentials,
     applyRuntimeSecrets,
@@ -5437,6 +5651,13 @@ const EXPORTED_API = {
     isReverseNameMatchingGeoName,
     persistAndApplyCredentials,
     resolveDisplayLocationName,
+    extractFiniteNumber,
+    extractTempValue,
+    convertQWeatherWindSpeedToKmh,
+    formatCoordParam,
+    resolveQWeatherV1Condition,
+    extractIsoLocalDate,
+    extractIsoLocalHHMM,
     getWeatherData,
     fetchQWeatherData,
     fatalConfigError,
