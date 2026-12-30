@@ -786,6 +786,7 @@ function getRuntimeSizeLine() {
 
 // 分支级调试开关：仅当启动器分支为 dev 时生效。
 const IS_DEV_BRANCH = isDevBranch();
+const DEV_VERSION_TAG = "v1-261230.1";
 const DEV_FORCE_CONDITION = null; // 可填 11 类天气之一
 const DEV_APPLY_TO_TIMELINE = false;
 const DEV_APPLY_TO_DAILY = false;
@@ -2212,11 +2213,13 @@ function buildHeader(container, weather, largeMode, layout, theme = THEME) {
         const debugDevice = meta.addText(`${getRuntimeDeviceLine()} [${platformTag}]`);
         debugDevice.font = Font.mediumSystemFont(cityFontSize);
         debugDevice.textColor = activeTheme.textSecondary;
+        debugDevice.minimumScaleFactor = 0.75;
         debugDevice.lineLimit = 1;
 
-        const debugSize = meta.addText(getRuntimeSizeLine());
+        const debugSize = meta.addText(`${getRuntimeSizeLine()} · ${DEV_VERSION_TAG}`);
         debugSize.font = Font.mediumSystemFont(cityFontSize);
         debugSize.textColor = activeTheme.textSecondary;
+        debugSize.minimumScaleFactor = 0.75;
         debugSize.lineLimit = 1;
     }
 
@@ -5564,6 +5567,7 @@ const EXPORTED_API = {
     CONFIG,
     SAMPLE_DATA,
     IS_DEV_BRANCH,
+    DEV_VERSION_TAG,
     normalizeHexColor,
     getSelectableThemeIds,
     normalizeLocationGranularity,
