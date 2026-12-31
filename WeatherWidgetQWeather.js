@@ -785,7 +785,7 @@ function getRuntimeSizeLine() {
 
 // 分支级调试开关：仅当启动器分支为 dev 时生效。
 const IS_DEV_BRANCH = isDevBranch();
-const DEV_VERSION_TAG = "v1-261231.1";
+const DEV_VERSION_TAG = "v1-261231.2";
 const DEV_FORCE_CONDITION = null; // 可填 11 类天气之一
 const DEV_APPLY_TO_TIMELINE = false;
 const DEV_APPLY_TO_DAILY = false;
@@ -3025,7 +3025,10 @@ function makeTimelineLabels(width, totalSections, barHeight, largeMode, startHou
     ctx.setTextColor(activeTheme.textSecondary);
     ctx.setTextAlignedCenter();
     const labelFontSize = largeMode ? TUNE.timeline.labelsFontLarge : TUNE.timeline.labelsFontMedium;
-    ctx.setFont(Font.mediumSystemFont(labelFontSize));
+    const labelFont = typeof Font.semiboldSystemFont === "function"
+        ? Font.semiboldSystemFont(labelFontSize)
+        : Font.boldSystemFont(labelFontSize);
+    ctx.setFont(labelFont);
 
     const capInset = barHeight / 2;
     const usableWidth = Math.max(1, w - capInset * 2);
