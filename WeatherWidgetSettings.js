@@ -58,9 +58,9 @@ function makeColorSwatchImage(hex, sizePt = 28) {
         const norm = normalizeHexColor(hex) || "#FCB200";
         const { r, g, b } = hexToRgb(norm);
         const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-        const dim = Math.max(16, Math.round(Number(sizePt || 28) * 2));
+        const dim = Math.max(12, Math.round(Number(sizePt || 28)));
         const radius = Math.round(dim * 0.24);
-        const borderWidth = Math.max(2, Math.round(dim * 0.05));
+        const borderWidth = Math.max(1, Math.round(dim * 0.05));
 
         const ctx = new DrawContext();
         ctx.size = new Size(dim, dim);
@@ -77,8 +77,8 @@ function makeColorSwatchImage(hex, sizePt = 28) {
         const inner = new Path();
         inner.addRoundedRect(
             new Rect(borderWidth, borderWidth, dim - borderWidth * 2, dim - borderWidth * 2),
-            Math.max(2, radius - borderWidth),
-            Math.max(2, radius - borderWidth)
+            Math.max(1, radius - borderWidth),
+            Math.max(1, radius - borderWidth)
         );
         ctx.setFillColor(makeColor(norm));
         ctx.addPath(inner);

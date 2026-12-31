@@ -700,18 +700,17 @@ const TUNE = {
         iconZoom: 1.12,
     },
     timeline: {
-        baseHeightLarge: 64,
-        baseHeightMedium: 60,
+        baseHeightLarge: 32,
+        baseHeightMedium: 30,
         labelsTopSpacer: 4,
         labelsImageHeight: 20,
-        labelsCanvasHeight: 40,
-        labelsFontLarge: 19,
-        labelsFontMedium: 17,
+        labelsFontLarge: 9.5,
+        labelsFontMedium: 8.5,
         labelsRectWidth: 52,
         labelsMarks: [3, 6, 9, 12, 15, 18, 21],
-        numberFont: 48,
+        numberFont: 24,
         numberYFactor: 0.8,
-        numberYOffset: 1.5,
+        numberYOffset: 0.75,
     },
     daily: {
         dayFontBase: 13,
@@ -786,7 +785,7 @@ function getRuntimeSizeLine() {
 
 // 分支级调试开关：仅当启动器分支为 dev 时生效。
 const IS_DEV_BRANCH = isDevBranch();
-const DEV_VERSION_TAG = "v1-261230.1";
+const DEV_VERSION_TAG = "v1-261231.1";
 const DEV_FORCE_CONDITION = null; // 可填 11 类天气之一
 const DEV_APPLY_TO_TIMELINE = false;
 const DEV_APPLY_TO_DAILY = false;
@@ -2271,7 +2270,7 @@ function buildSmallWidget(widget, weather, theme = THEME, enableTexture = CONFIG
     topRow.addSpacer();
 
     const iconSide = Math.round(clamp(46 * widthScale, 38, 52));
-    const iconImg = makeWeatherIcon(weather.currentCondition, iconSide * 2, activeTheme);
+    const iconImg = makeWeatherIcon(weather.currentCondition, iconSide, activeTheme);
     const iconView = topRow.addImage(iconImg);
     iconView.imageSize = new Size(iconSide, iconSide);
 
@@ -2388,13 +2387,27 @@ function fitImageSize(size, maxWidth, maxHeight) {
     );
 }
 
-// 渲染中部温度条与底部时间标签（2x 高分画布绘制）。
+function getScreenScale() {
+    if (typeof Device !== "undefined" && Device && typeof Device.screenScale === "function") {
+        try {
+            const scale = Device.screenScale();
+            if (typeof scale === "number" && Number.isFinite(scale) && scale > 0) return scale;
+        } catch (_) {}
+    }
+    return 0;
+}
+
+function alignToScreenPixel(value, scale = getScreenScale()) {
+    if (!Number.isFinite(value)) return value;
+    if (!Number.isFinite(scale) || scale <= 0) return value;
+    return Math.round(value * scale) / scale;
+}
+
+// 渲染中部温度条与底部时间标签（1x 逻辑画布 + respectScreenScale 原生倍率）。
 function buildTimeline(container, weather, largeMode, layout, theme = THEME) {
     const activeTheme = theme || THEME;
     const renderedBarWidth = layout.renderedBarWidth;
-    const barWidth = layout.barWidth;
     const barHeight = layout.barHeight;
-    const barRenderHeight = barHeight / 2;
 
     const barAlign = container.addStack();
     barAlign.layoutHorizontally();
@@ -2405,7 +2418,7 @@ function buildTimeline(container, weather, largeMode, layout, theme = THEME) {
     barRow.layoutHorizontally();
     const bar = barRow.addImage(
         makeTimelineBar(
-            barWidth,
+            renderedBarWidth,
             barHeight,
             weather.hourly,
             weather.hourlyTemps,
@@ -2414,7 +2427,7 @@ function buildTimeline(container, weather, largeMode, layout, theme = THEME) {
             activeTheme
         )
     );
-    bar.imageSize = new Size(renderedBarWidth, barRenderHeight);
+    bar.imageSize = new Size(renderedBarWidth, barHeight);
     barAlign.addSpacer();
 
     container.addSpacer(TUNE.timeline.labelsTopSpacer);
@@ -2428,7 +2441,7 @@ function buildTimeline(container, weather, largeMode, layout, theme = THEME) {
     labelsRow.layoutHorizontally();
     const labelsImg = labelsRow.addImage(
         makeTimelineLabels(
-            barWidth,
+            renderedBarWidth,
             weather.hourly.length,
             barHeight,
             largeMode,
@@ -2613,7 +2626,7 @@ function applyMacContinuityLayout(layout, family, macContinuityMode = false) {
         ...layout,
         effectiveWidgetWidth,
         renderedBarWidth: safeRenderedBarWidth,
-        barWidth: safeRenderedBarWidth * 2,
+        barWidth: safeRenderedBarWidth,
         macContinuityMode: true,
         padding: { top: 20, left: 0, bottom: 16, right: 0 },
     };
@@ -2638,7 +2651,7 @@ function getLayoutMetrics(familyOrLargeMode, screenOrDevice, maybeDevice, option
         widgetHeight: size.h,
         effectiveWidgetWidth: size.w,
         renderedBarWidth,
-        barWidth: renderedBarWidth * 2,
+        barWidth: renderedBarWidth,
         barHeight: largeMode ? TUNE.timeline.baseHeightLarge : TUNE.timeline.baseHeightMedium,
     };
     return options && options.macContinuityMode
@@ -2890,7 +2903,7 @@ function computeExtremeLabelPositions(temps, capInset, sectionWidth, barWidth) {
     const hiIdx = findExtremeIndex(temps, "max");
     const loIdx = findExtremeIndex(temps, "min");
 
-    const edgePad = Math.max(12, Math.round(capInset * 0.6));
+    const edgePad = Math.max(6, Math.round(capInset * 0.6));
     const minX = capInset + edgePad;
     const maxX = Math.max(minX, barWidth - capInset - edgePad);
 
@@ -2902,7 +2915,7 @@ function computeExtremeLabelPositions(temps, capInset, sectionWidth, barWidth) {
     const hiItem = { idx: hiIdx, temp: maxT, x: capInset + (hiIdx + 0.5) * sectionWidth, isMax: true };
     const loItem = { idx: loIdx, temp: minT, x: capInset + (loIdx + 0.5) * sectionWidth, isMax: false };
     const [left, right] = hiItem.x <= loItem.x ? [hiItem, loItem] : [loItem, hiItem];
-    const minGap = Math.max(24, Math.round(capInset * 1.5));
+    const minGap = Math.max(12, Math.round(capInset * 1.5));
 
     const gap = right.x - left.x;
     if (gap < minGap) {
@@ -2929,16 +2942,15 @@ function computeExtremeLabelPositions(temps, capInset, sectionWidth, barWidth) {
     return [hiItem, loItem];
 }
 
-// 绘制 24 小时温度条（2x 高分画布 + 真实日出日落昼夜 + 极值防重叠）。
+// 绘制 24 小时温度条（1x 逻辑画布 + respectScreenScale 原生倍率 + 真实日出日落昼夜 + 极值防重叠）。
 function makeTimelineBar(width, height, hourly, hourlyTemps, hourlyTimes, dailyList, theme = THEME) {
     const activeTheme = theme || THEME;
-    const w = Math.max(40, Math.round(width));
+    const w = Math.max(20, Math.round(width));
     const h = Math.max(12, Math.round(height));
     const ctx = new DrawContext();
     ctx.size = new Size(w, h);
     ctx.opaque = false;
-    // 画布已按 2x 像素尺寸建立，关闭 respectScreenScale 避免 3x 屏 6x 双重光栅化
-    ctx.respectScreenScale = false;
+    ctx.respectScreenScale = true;
 
     const conds = Array.isArray(hourly) && hourly.length > 0 ? hourly : ["cloudy"];
     const n = conds.length;
@@ -2965,20 +2977,23 @@ function makeTimelineBar(width, height, hourly, hourlyTemps, hourlyTimes, dailyL
     fillCircle(ctx, capInset, capInset, capInset, colors[0]);
     fillCircle(ctx, w - capInset, capInset, capInset, colors[n - 1]);
 
+    const scale = getScreenScale();
+    const segOverlap = Math.min(sectionWidth, Math.max(0.5, scale > 0 ? 1 / scale : 1));
     for (let i = 0; i < n; i++) {
         const x = capInset + i * sectionWidth;
-        const segW = i === n - 1 ? sectionWidth : sectionWidth + 1;
+        const segW = i === n - 1 ? sectionWidth : sectionWidth + segOverlap;
         ctx.setFillColor(colors[i]);
         ctx.fillRect(new Rect(x, 0, segW, h));
     }
 
     const extremes = computeExtremeLabelPositions(temps, capInset, sectionWidth, w);
-    const numberFontSize = Math.max(12, Math.round(h >= 48 ? TUNE.timeline.numberFont : TUNE.timeline.numberFont * 0.5));
-    const numberY = Math.max(
-        0,
-        (h - numberFontSize * TUNE.timeline.numberYFactor) / 2 + TUNE.timeline.numberYOffset
+    const numberFontSize = Math.max(10, Math.round(h >= 24 ? TUNE.timeline.numberFont : TUNE.timeline.numberFont * 0.5));
+    const numberY = alignToScreenPixel(
+        Math.max(0, (h - numberFontSize * TUNE.timeline.numberYFactor) / 2 + TUNE.timeline.numberYOffset),
+        scale
     );
-    const boxW = Math.max(32, Math.round(numberFontSize * 1.6));
+    const boxW = Math.max(16, Math.round(numberFontSize * 1.6));
+    const textRectHeight = Math.max(h, Math.ceil(numberFontSize * 1.25));
 
     ctx.setFont(new Font("DINCondensed-Bold", numberFontSize));
     ctx.setTextAlignedCenter();
@@ -2987,17 +3002,18 @@ function makeTimelineBar(width, height, hourly, hourlyTemps, hourlyTimes, dailyL
         const isDay = daylightFlags[item.idx];
         const textColor = !isPrecip && !isDay ? activeTheme.timelineNightText : activeTheme.textPrimary;
         ctx.setTextColor(textColor);
-        ctx.drawTextInRect(String(item.temp), new Rect(item.x - boxW / 2, numberY, boxW, h));
+        const rectX = alignToScreenPixel(item.x - boxW / 2, scale);
+        ctx.drawTextInRect(String(item.temp), new Rect(rectX, numberY, boxW, textRectHeight));
     }
 
     return ctx.getImage();
 }
 
-// 绘制温度条下方时间标签（2x 高分画布 + 真实起始整点对齐）。
+// 绘制温度条下方时间标签（1x 逻辑画布 + respectScreenScale 原生倍率 + 真实起始整点对齐）。
 function makeTimelineLabels(width, totalSections, barHeight, largeMode, startHour, theme = THEME) {
     const activeTheme = theme || THEME;
-    const w = Math.max(40, Math.round(width));
-    const height = TUNE.timeline.labelsCanvasHeight;
+    const w = Math.max(20, Math.round(width));
+    const height = TUNE.timeline.labelsImageHeight;
     const baseHour = Number.isFinite(Number(startHour))
         ? ((Number(startHour) % 24) + 24) % 24
         : new Date().getHours();
@@ -3005,8 +3021,7 @@ function makeTimelineLabels(width, totalSections, barHeight, largeMode, startHou
     const ctx = new DrawContext();
     ctx.size = new Size(w, height);
     ctx.opaque = false;
-    // 画布已按 2x 像素尺寸建立，关闭 respectScreenScale 避免 3x 屏 6x 双重光栅化
-    ctx.respectScreenScale = false;
+    ctx.respectScreenScale = true;
     ctx.setTextColor(activeTheme.textSecondary);
     ctx.setTextAlignedCenter();
     const labelFontSize = largeMode ? TUNE.timeline.labelsFontLarge : TUNE.timeline.labelsFontMedium;
@@ -3017,13 +3032,16 @@ function makeTimelineLabels(width, totalSections, barHeight, largeMode, startHou
     const marks = TUNE.timeline.labelsMarks; // "现在" + 7 个刻度 = 8 个等距对称时间标签
     const slotCount = marks.length + 1;
     const step = usableWidth / Math.max(1, slotCount - 1);
-    const rectWidth = TUNE.timeline.labelsRectWidth * 2;
+    const rectWidth = TUNE.timeline.labelsRectWidth;
+    const scale = getScreenScale();
+    const rectY = alignToScreenPixel(1, scale);
 
     for (let i = 0; i < slotCount; i++) {
         const offset = i === 0 ? 0 : marks[i - 1];
         const label = i === 0 ? "现在" : String((baseHour + offset) % 24);
         const x = capInset + step * i;
-        ctx.drawTextInRect(label, new Rect(x - rectWidth / 2, 2, rectWidth, height));
+        const rectX = alignToScreenPixel(x - rectWidth / 2, scale);
+        ctx.drawTextInRect(label, new Rect(rectX, rectY, rectWidth, height));
     }
 
     return ctx.getImage();
@@ -3084,9 +3102,9 @@ function drawCloud(ctx, x, y, w, h, color) {
 
 // 倾斜胶囊雨点（以中心点 (mx, my) 锚定；1 闭合四边形 + 2 端点圆）
 function drawCapsuleDropCentered(ctx, mx, my, len, thick, angleDeg, color) {
-    const d = Math.max(2, thick);
+    const d = Math.max(1, thick);
     const r = d / 2;
-    const segLen = Math.max(0.5, len - d);
+    const segLen = Math.max(0.25, len - d);
     const rad = (angleDeg * Math.PI) / 180;
     const ux = -Math.sin(rad);
     const uy = Math.cos(rad);
@@ -3151,7 +3169,7 @@ function drawWindStream(ctx, x0, yBar, xJoin, thick, curlR, curlDir, sweepDeg, c
     const aStart = curlDir > 0 ? -Math.PI / 2 : Math.PI / 2;
     const aEnd = aStart + curlDir * ((sweepDeg * Math.PI) / 180);
     const rOut = curlR + r;
-    const rIn = Math.max(0.5, curlR - r);
+    const rIn = Math.max(0.25, curlR - r);
 
     const outerPts = [];
     const innerPts = [];
@@ -3178,13 +3196,15 @@ function drawDoubleStormCloud(ctx, px, py, s, cloudHex, cloudSecHex, bgHex) {
 }
 
 // 16 种天气矢量图标统一渲染器。
-// 兼容 drawWeatherIcon(ctx, cond, size, theme) 与 drawWeatherIcon(ctx, cond, w, h, theme)。
-function drawWeatherIcon(ctx, cond, w, hOrTheme, maybeTheme) {
+// 兼容 drawWeatherIcon(ctx, cond, size, theme) 与 drawWeatherIcon(ctx, cond, w, h, theme, bounds)。
+function drawWeatherIcon(ctx, cond, w, hOrTheme, maybeTheme, boxOverride) {
     let h = w;
     let theme = THEME;
+    let bounds = null;
     if (typeof hOrTheme === "number") {
         h = hOrTheme;
         if (maybeTheme) theme = maybeTheme;
+        if (boxOverride && typeof boxOverride === "object") bounds = boxOverride;
     } else if (hOrTheme && typeof hOrTheme === "object") {
         theme = hOrTheme;
     }
@@ -3195,9 +3215,9 @@ function drawWeatherIcon(ctx, cond, w, hOrTheme, maybeTheme) {
     const sunHex = theme.iconSunHex || "#FEFFF8";
     const rainHex = theme.iconRainHex || "#3FC4FF";
 
-    const s = Math.min(w, h);
-    const ox = (w - s) / 2;
-    const oy = (h - s) / 2;
+    const s = bounds && Number.isFinite(bounds.size) && bounds.size > 0 ? bounds.size : Math.min(w, h);
+    const ox = bounds && Number.isFinite(bounds.x) ? bounds.x : (w - s) / 2;
+    const oy = bounds && Number.isFinite(bounds.y) ? bounds.y : (h - s) / 2;
     const px = (u) => ox + u * s;
     const py = (v) => oy + v * s;
 
@@ -3229,7 +3249,7 @@ function drawWeatherIcon(ctx, cond, w, hOrTheme, maybeTheme) {
         case "light_rain": {
             drawCloud(ctx, px(0.14), py(0.12), 0.72 * s, 0.45 * s, cloudHex);
             const len = 0.180 * s;
-            const thick = Math.max(2, 0.068 * s);
+            const thick = Math.max(1, 0.068 * s);
             drawCapsuleDropCentered(ctx, px(0.350), py(0.715), len, thick, 20, rainHex);
             drawCapsuleDropCentered(ctx, px(0.500), py(0.755), len, thick, 20, rainHex);
             drawCapsuleDropCentered(ctx, px(0.680), py(0.715), len, thick, 20, rainHex);
@@ -3238,7 +3258,7 @@ function drawWeatherIcon(ctx, cond, w, hOrTheme, maybeTheme) {
         case "rain": {
             drawCloud(ctx, px(0.14), py(0.12), 0.72 * s, 0.45 * s, cloudHex);
             const len = 0.185 * s;
-            const thick = Math.max(2, 0.064 * s);
+            const thick = Math.max(1, 0.064 * s);
             drawCapsuleDropCentered(ctx, px(0.275), py(0.720), len, thick, 20, rainHex);
             drawCapsuleDropCentered(ctx, px(0.425), py(0.760), len, thick, 20, rainHex);
             drawCapsuleDropCentered(ctx, px(0.575), py(0.720), len, thick, 20, rainHex);
@@ -3248,7 +3268,7 @@ function drawWeatherIcon(ctx, cond, w, hOrTheme, maybeTheme) {
         case "heavy_rain": {
             drawDoubleStormCloud(ctx, px, py, s, cloudHex, cloudSecHex, bgHex);
             const len = 0.220 * s;
-            const thick = Math.max(2, 0.070 * s);
+            const thick = Math.max(1, 0.070 * s);
             drawCapsuleDropCentered(ctx, px(0.275), py(0.765), len, thick, 20, rainHex);
             drawCapsuleDropCentered(ctx, px(0.425), py(0.810), len, thick, 20, rainHex);
             drawCapsuleDropCentered(ctx, px(0.575), py(0.765), len, thick, 20, rainHex);
@@ -3272,7 +3292,7 @@ function drawWeatherIcon(ctx, cond, w, hOrTheme, maybeTheme) {
         case "sleet": {
             drawCloud(ctx, px(0.14), py(0.12), 0.72 * s, 0.45 * s, cloudHex);
             const len = 0.175 * s;
-            const thick = Math.max(2, 0.068 * s);
+            const thick = Math.max(1, 0.068 * s);
             drawCapsuleDropCentered(ctx, px(0.335), py(0.725), len, thick, 20, rainHex);
             drawCapsuleDropCentered(ctx, px(0.665), py(0.725), len, thick, 20, rainHex);
             fillCircle(ctx, px(0.500), py(0.725), 0.050 * s, sunHex);
@@ -3329,14 +3349,13 @@ function drawWeatherIcon(ctx, cond, w, hOrTheme, maybeTheme) {
     }
 }
 
-// 绘制正方形高精度矢量天气图标。
+// 绘制正方形高精度矢量天气图标（1x 逻辑画布 + respectScreenScale 原生倍率）。
 function makeWeatherIcon(condition, size, theme = THEME) {
     const dim = Math.max(8, Math.round(size));
     const ctx = new DrawContext();
     ctx.size = new Size(dim, dim);
     ctx.opaque = false;
-    // 调用方均传入 2x 像素边长，关闭 respectScreenScale 避免 3x 屏 6x 双重光栅化
-    ctx.respectScreenScale = false;
+    ctx.respectScreenScale = true;
     drawWeatherIcon(ctx, condition, dim, dim, theme || THEME);
     return ctx.getImage();
 }
@@ -3348,52 +3367,56 @@ function getMainHeaderIconSize(largeMode) {
         : (TUNE.header.iconSideMedium || Math.min(TUNE.header.iconWMedium, TUNE.header.iconHMedium));
 }
 
-// 生成右上主天气图标（保持 1:1 不变形，并按全局包围盒光学居中放大）。
+// 生成右上主天气图标（保持 1:1 不变形，单次原生矢量光栅化 + 全局包围盒光学居中放大）。
 function makeMainConditionIcon(condition, largeMode, theme = THEME) {
     const side = getMainHeaderIconSize(largeMode);
-    const outDim = Math.max(8, Math.round(side * 2));
+    const outDim = Math.max(8, Math.round(side));
     const zoom = Number.isFinite(TUNE.header.iconZoom) && TUNE.header.iconZoom > 0 ? TUNE.header.iconZoom : 1;
-    const base = makeWeatherIcon(condition, outDim, theme || THEME);
-    if (zoom === 1) return base;
+    const drawSize = outDim * zoom;
+    const drawX = zoom === 1 ? 0 : outDim * 0.5 - drawSize * 0.481;
+    const drawY = zoom === 1 ? 0 : outDim * 0.5 - drawSize * 0.5125;
 
     const ctx = new DrawContext();
     ctx.size = new Size(outDim, outDim);
     ctx.opaque = false;
-    ctx.respectScreenScale = false;
-    const drawSize = outDim * zoom;
-    const drawX = outDim * 0.5 - drawSize * 0.481;
-    const drawY = outDim * 0.5 - drawSize * 0.5125;
-    ctx.drawImageInRect(base, new Rect(drawX, drawY, drawSize, drawSize));
+    ctx.respectScreenScale = true;
+    drawWeatherIcon(ctx, condition, outDim, outDim, theme || THEME, {
+        x: drawX,
+        y: drawY,
+        size: drawSize,
+    });
     return ctx.getImage();
 }
 
-// 生成 daily 区域小天气图标（按比例缩放留白并按全局包围盒光学居中放大，保持 1:1 不变形）。
+// 生成 daily 区域小天气图标（单次原生矢量光栅化 + 按比例留白与光学居中放大，保持 1:1 不变形）。
 function makeDailyConditionIcon(condition, targetW, targetH, theme = THEME) {
-    const outW = Math.max(2, Math.round(targetW * 2));
-    const outH = Math.max(2, Math.round(targetH * 2));
+    const outW = Math.max(2, Math.round(targetW));
+    const outH = Math.max(2, Math.round(targetH));
     const padScale = TUNE.daily.iconHBase > 0 ? clamp(targetH / TUNE.daily.iconHBase, 0.5, 1.5) : 1;
-    const padTop = Math.max(0, Math.round(TUNE.daily.iconPadTop * 2 * padScale));
-    const padBottom = Math.max(0, Math.round(TUNE.daily.iconPadBottom * 2 * padScale));
-    const padSide = 2;
+    const padTop = Math.max(0, TUNE.daily.iconPadTop * padScale);
+    const padBottom = Math.max(0, TUNE.daily.iconPadBottom * padScale);
+    const padSide = 1;
     const availW = Math.max(1, outW - padSide * 2);
     const availH = Math.max(1, outH - padTop - padBottom);
     const fitSide = Math.max(1, Math.min(availW, availH));
     const zoom = Number.isFinite(TUNE.daily.iconZoom) && TUNE.daily.iconZoom > 0 ? TUNE.daily.iconZoom : 1;
-    const drawSide = Math.max(1, Math.round(fitSide * zoom));
-
-    const base = makeWeatherIcon(condition, Math.max(84, drawSide), theme || THEME);
+    const drawSide = Math.max(1, fitSide * zoom);
     const drawX = zoom === 1
-        ? Math.round((outW - drawSide) / 2)
-        : Math.round(outW * 0.5 - drawSide * 0.481);
+        ? (outW - drawSide) / 2
+        : outW * 0.5 - drawSide * 0.481;
     const drawY = zoom === 1
-        ? Math.round(padTop + (availH - drawSide) / 2)
-        : Math.round(padTop + availH * 0.5 - drawSide * 0.5125);
+        ? padTop + (availH - drawSide) / 2
+        : padTop + availH * 0.5 - drawSide * 0.5125;
 
     const ctx = new DrawContext();
     ctx.size = new Size(outW, outH);
     ctx.opaque = false;
-    ctx.respectScreenScale = false;
-    ctx.drawImageInRect(base, new Rect(drawX, drawY, drawSide, drawSide));
+    ctx.respectScreenScale = true;
+    drawWeatherIcon(ctx, condition, outW, outH, theme || THEME, {
+        x: drawX,
+        y: drawY,
+        size: drawSide,
+    });
     return ctx.getImage();
 }
 
@@ -5624,6 +5647,8 @@ const EXPORTED_API = {
     makeTempNumberImage,
     makeTextImage,
     fitImageSize,
+    getScreenScale,
+    alignToScreenPixel,
     buildTimeline,
     applyMacContinuityLayout,
     getLayoutMetrics,
