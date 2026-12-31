@@ -329,9 +329,12 @@ const BG_PAPER_GRAIN_DARK = {
     shadowDelta: [-2.8, -2.9, -3.1],
 };
 
-function makeColor(hex) {
-    if (typeof Color !== "undefined") return new Color(hex);
-    return { hex: String(hex) };
+function makeColor(hex, alpha = 1) {
+    const a = Number.isFinite(alpha) ? clamp(alpha, 0, 1) : 1;
+    if (typeof Color !== "undefined") {
+        return a < 1 ? new Color(hex, a) : new Color(hex);
+    }
+    return a < 1 ? { hex: String(hex), alpha: a } : { hex: String(hex) };
 }
 
 function detectDarkMode() {
@@ -489,6 +492,7 @@ function materializeTheme(spec) {
         bg: makeColor(spec.bgHex),
         tempAccent: makeColor(spec.tempAccent),
         textPrimary: makeColor(spec.textPrimary),
+        textSecondaryHex: spec.textSecondary,
         textSecondary: makeColor(spec.textSecondary),
         timelineBase: makeColor(spec.timelineBase),
         timelineRain: makeColor(spec.timelineRain),
@@ -706,6 +710,7 @@ const TUNE = {
         labelsImageHeight: 20,
         labelsFontLarge: 9.5,
         labelsFontMedium: 8.5,
+        labelsAlpha: 0.8,
         labelsRectWidth: 52,
         labelsMarks: [3, 6, 9, 12, 15, 18, 21],
         numberFont: 24,
@@ -785,7 +790,7 @@ function getRuntimeSizeLine() {
 
 // 分支级调试开关：仅当启动器分支为 dev 时生效。
 const IS_DEV_BRANCH = isDevBranch();
-const DEV_VERSION_TAG = "v1-261231.2";
+const DEV_VERSION_TAG = "v1-261231.3";
 const DEV_FORCE_CONDITION = null; // 可填 11 类天气之一
 const DEV_APPLY_TO_TIMELINE = false;
 const DEV_APPLY_TO_DAILY = false;
@@ -3022,7 +3027,13 @@ function makeTimelineLabels(width, totalSections, barHeight, largeMode, startHou
     ctx.size = new Size(w, height);
     ctx.opaque = false;
     ctx.respectScreenScale = true;
-    ctx.setTextColor(activeTheme.textSecondary);
+    const labelAlpha = Number.isFinite(TUNE.timeline.labelsAlpha) ? clamp(TUNE.timeline.labelsAlpha, 0, 1) : 1;
+    const rawSecondaryHex = activeTheme.textSecondaryHex || (activeTheme.textSecondary && activeTheme.textSecondary.hex);
+    const labelHex = normalizeHexColor(rawSecondaryHex) || rawSecondaryHex;
+    const labelColor = labelAlpha < 1 && labelHex
+        ? makeColor(labelHex, labelAlpha)
+        : activeTheme.textSecondary;
+    ctx.setTextColor(labelColor);
     ctx.setTextAlignedCenter();
     const labelFontSize = largeMode ? TUNE.timeline.labelsFontLarge : TUNE.timeline.labelsFontMedium;
     const labelFont = typeof Font.semiboldSystemFont === "function"
